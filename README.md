@@ -21,13 +21,13 @@ Society management platform for an Android member app and a web admin panel.
 
 ## Current repository layout
 - `backend` — NestJS API scaffold and member endpoints
-- `database/migrations` — ordered PostgreSQL schema migrations (001–004)
+- `database/migrations` — ordered PostgreSQL schema migrations (001–006)
 - `docs` — product and engineering documentation (to be expanded)
 
 ## Local backend setup
 1. Install Node.js 20+ and PostgreSQL 15+.
-2. Copy `backend/.env.example` to `backend/.env` and set a development `DATABASE_URL`.
-3. Apply migrations in numeric order to a development database.
+2. Copy the API environment example to the API environment file and set a development `DATABASE_URL` plus a random `JWT_ACCESS_SECRET` of at least 32 characters.
+3. Apply `database/migrations/001` through `006` in numeric order to a development database.
 4. From `backend`, run `npm install`, then `npm run start:dev`.
 5. Check `GET /api/v1/health`.
 
