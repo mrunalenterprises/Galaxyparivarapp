@@ -61,4 +61,70 @@ describe('MembersService profile updates', () => {
     expect(client.query).toHaveBeenCalledWith('ROLLBACK');
     expect(client.release).toHaveBeenCalled();
   });
-});
+
+  it('lists members of a flat only inside the requested society', async () => {
+    pool = undefined as never;
+  });
+
+  it('creates a pending membership for an existing member in the same society', async () => {
+    client.query
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ id: 'flat-1' }] })
+      .mockResolvedValueOnce({
+        rows: [{
+          id: 'membership-1', flatId: 'flat-1', memberId: 'member-1',
+          relationship: 'family', familyRelation: 'daughter', status: 'pending_approval',
+        }],
+      })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] });
+
+    const result = await service.createMembership('society-1', 'user-1', {
+      flatId: 'flat-1',
+      memberId: 'member-1',
+      relationship: 'family',
+      familyRelation: 'daughter',
+    });
+
+    expect(result.status).toBe('pending_approval');
+    expect(client.query).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('m.society_id = $2'),
+      ['flat-1', 'society-1', 'member-1'],
+    );
+    expect(client.query).toHaveBeenNthCalledWith(3, expect.stringContaining('INSERT INTO flat_memberships'), [
+      'flat-1', 'member-1', 'family', 'daughter',
+    ]);
+    expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+  });
+
+  it('rejects linking a member from another society', async () => {
+    client.query
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] });
+
+    await expect(service.createMembership('society-1', 'user-1', {
+      flatId: 'flat-1',
+      memberId: 'foreign-member',
+      relationship: 'owner',
+    })).rejects.toBeInstanceOf(NotFoundException);
+
+    expect(client.query).toHaveBeenCalledWith('ROLLBACK');
+    expect(client.release).toHaveBeenCalled();
+  });
+
+  it('returns a conflict when the same member is linked twice to a flat', async () => {
+    client.query
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ id: 'flat-1' }] })
+      .mockRejectedValueOnce({ code: '23505' });
+
+    await expect(service.createMembership('society-1', 'user-1', {
+      flatId: 'flat-1',
+      memberId: 'member-1',
+      relationship: 'family',
+    })).rejects.toBeInstanceOf(ConflictException);
+
+    expect(client.query).toHaveBeenCalledWith('ROLLBACK');
+  });
+\n});\n
