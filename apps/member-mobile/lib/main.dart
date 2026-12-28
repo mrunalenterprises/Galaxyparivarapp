@@ -35,7 +35,7 @@ class ApiClient {
     await storage.write(key: 'accessToken', value: token);
     return Map<String,dynamic>.from(data['user'] as Map? ?? {});
   }
-  Future<dynamic> get(String path) async => (await dio.get(path)).data;
+  Future<dynamic> get(String path) async => (await dio.get(path)).data;\n  Future<dynamic> post(String path, Map<String,dynamic> body) async => (await dio.post(path, data: body)).data;
   Future<void> logout() => storage.delete(key: 'accessToken');
   String error(Object e) {
     if (e is DioException) {
@@ -107,7 +107,7 @@ class _MemberShellState extends State<MemberShell>{
   @override Widget build(BuildContext context)=>FutureBuilder<String?>(future:society,builder:(context,s){
     if(s.connectionState!=ConnectionState.done)return const Scaffold(body:Center(child:CircularProgressIndicator()));
     final id=s.data??''; if(id.isEmpty)return const Scaffold(body:Center(child:Text('Society ID उपलब्ध नाही. पुन्हा Login करा.')));
-    final pages=[DashboardPage(api:widget.api,societyId:id),NoticesPage(api:widget.api,societyId:id),ProfilePage(api:widget.api,societyId:id)];
+    final pages=[DashboardPage(api:widget.api,societyId:id),EventsPage(api:widget.api,societyId:id),ContributionsPage(api:widget.api,societyId:id),NoticesPage(api:widget.api,societyId:id),ProfilePage(api:widget.api,societyId:id)];
     return Scaffold(appBar:AppBar(title:const Text('Galaxy Parivar',style:TextStyle(fontWeight:FontWeight.w700)),actions:[IconButton(tooltip:'Logout',onPressed:widget.onLogout,icon:const Icon(Icons.logout))]),
       body:IndexedStack(index:index,children:pages),
       bottomNavigationBar:NavigationBar(selectedIndex:index,onDestinationSelected:(v)=>setState(()=>index=v),destinations:const[
@@ -164,6 +164,110 @@ class ProfilePage extends StatelessWidget {
       else ...memberships.map((item){final m=Map<String,dynamic>.from(item as Map);return Card(child:ListTile(leading:const Icon(Icons.home_work_outlined),title:Text('Flat '+(m['flatNumber']?.toString()??'-')),subtitle:Text((m['wingName']??m['wingCode']??'').toString()+' • '+(m['relationship']??'').toString())));}),
     ]);
   });
+}
+
+
+class EventsPage extends StatelessWidget {
+  const EventsPage({super.key,required this.api,required this.societyId});
+  final ApiClient api; final String societyId;
+  @override Widget build(BuildContext context)=>DataPage(title:'पूजा आणि कार्यक्रम',api:api,loader:()=>api.get('/societies/'+societyId+'/events'),builder:(d){
+    final rows=d is List?d:<dynamic>[];
+    if(rows.isEmpty)return const EmptyState(message:'अद्याप कोणतेही कार्यक्रम जाहीर झालेले नाहीत.');
+    return Column(children:rows.map((item){final e=Map<String,dynamic>.from(item as Map);
+      final date=e['eventDate']?.toString()??'';
+      return Card(margin:const EdgeInsets.only(bottom:12),child:ListTile(
+        leading:const CircleAvatar(child:Icon(Icons.celebration_outlined)),
+        title:Text(e['title']?.toString()??'कार्यक्रम',style:const TextStyle(fontWeight:FontWeight.w700)),
+        subtitle:Text((e['eventType']??'event').toString()+' • '+date+'\n'+(e['description']??'').toString()),
+        isThreeLine:true,
+        trailing:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Text('₹'+(e['contributionPerFlat']??0).toString()),Text(e['status']?.toString()??'')]),
+      ));
+    }).toList());
+  });
+}
+
+class ContributionsPage extends StatelessWidget {
+  const ContributionsPage({super.key,required this.api,required this.societyId});
+  final ApiClient api; final String societyId;
+  @override Widget build(BuildContext context)=>DataPage(title:'माझे Contribution आणि Payments',api:api,loader:()=>api.get('/societies/'+societyId+'/my/contributions'),builder:(d){
+    final rows=d is List?d:<dynamic>[];
+    if(rows.isEmpty)return const EmptyState(message:'तुमच्या नावावर कोणतेही Contribution उपलब्ध नाही. Member Profile Login शी जोडलेले आहे का ते तपासा.');
+    return Column(children:rows.map((item){final c=Map<String,dynamic>.from(item as Map);
+      final status=c['contributionStatus']?.toString()??'pending';
+      final paymentStatus=c['latestPaymentStatus']?.toString();
+      final id=c['contributionId']?.toString()??'';
+      return Card(margin:const EdgeInsets.only(bottom:12),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Row(children:[Expanded(child:Text(c['eventTitle']?.toString()??'कार्यक्रम',style:const TextStyle(fontWeight:FontWeight.w700,fontSize:16))),Chip(label:Text(status=='paid'?'भरले':status=='waived'?'माफ':'बाकी'))]),
+        const SizedBox(height:6),
+        Text('Flat '+(c['flatNumber']?.toString()??'-')+' • '+(c['wingCode']?.toString()??'')),
+        const SizedBox(height:8),
+        Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[
+          Text('देय रक्कम',style:TextStyle(color:Colors.black54)),
+          Text('₹'+(c['amountDue']??0).toString(),style:const TextStyle(fontWeight:FontWeight.w800,fontSize:18)),
+        ]),
+        if(paymentStatus!=null)Padding(padding:const EdgeInsets.only(top:6),child:Text('Payment: '+paymentStatus,style:TextStyle(color:paymentStatus=='approved'?Colors.green:Colors.orange))),
+        const SizedBox(height:8),
+        if(status=='pending' && paymentStatus!='pending')
+          Align(alignment:Alignment.centerRight,child:FilledButton.tonal(onPressed:()=>showDialog(context:context,builder:(_)=>PaymentDialog(api:api,societyId:societyId,contributionId:id,amount:(c['amountDue'] as num?)?.toDouble()??0)),child:const Text('Payment नोंदवा')))
+        else if(paymentStatus=='pending')
+          const Align(alignment:Alignment.centerRight,child:Text('Treasurer approval प्रलंबित',style:TextStyle(color:Colors.orange))),
+        if(paymentStatus=='approved' && c['latestPaymentId']!=null)
+          Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>showReceipt(context,api,societyId,c['latestPaymentId'].toString()),icon:const Icon(Icons.receipt_long),label:const Text('Receipt पहा'))),
+      ])));
+    }).toList());
+  });
+}
+
+class PaymentDialog extends StatefulWidget {
+  const PaymentDialog({super.key,required this.api,required this.societyId,required this.contributionId,required this.amount});
+  final ApiClient api;final String societyId,contributionId;final double amount;
+  @override State<PaymentDialog> createState()=>_PaymentDialogState();
+}
+class _PaymentDialogState extends State<PaymentDialog>{
+  String method='upi';final reference=TextEditingController();bool busy=false;String? errorText;
+  @override void dispose(){reference.dispose();super.dispose();}
+  Future<void> submit()async{
+    if(method=='upi' && reference.text.trim().isEmpty){setState(()=>errorText='UPI Transaction Reference भरा.');return;}
+    setState(()=>{busy=true,errorText=null});
+    try{
+      await widget.api.post('/societies/'+widget.societyId+'/contributions/'+widget.contributionId+'/payments',{
+        'amount':widget.amount,'paymentMethod':method,'transactionReference':reference.text.trim().isEmpty?null:reference.text.trim(),
+      });
+      if(mounted){Navigator.pop(context);ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Payment नोंदवले. Treasurer approval आवश्यक आहे.')));}
+    }catch(e){setState(()=>errorText=widget.api.error(e));}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  @override Widget build(BuildContext context)=>AlertDialog(title:const Text('Payment नोंदवा'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    Text('देय रक्कम: ₹'+widget.amount.toStringAsFixed(2),style:const TextStyle(fontWeight:FontWeight.bold)),
+    const SizedBox(height:14),
+    DropdownButtonFormField<String>(value:method,decoration:const InputDecoration(labelText:'Payment Method',border:OutlineInputBorder()),items:const[
+      DropdownMenuItem(value:'upi',child:Text('UPI')),DropdownMenuItem(value:'cash',child:Text('Cash')),DropdownMenuItem(value:'bank_transfer',child:Text('Bank Transfer')),
+    ],onChanged:busy?null:(v)=>setState(()=>method=v??'upi')),
+    const SizedBox(height:12),
+    TextField(controller:reference,decoration:InputDecoration(labelText:method=='upi'?'UPI Transaction Reference *':'Transaction / Receipt Reference (optional)',border:const OutlineInputBorder())),
+    if(errorText!=null)Padding(padding:const EdgeInsets.only(top:10),child:Text(errorText!,style:const TextStyle(color:Colors.red))),
+    const SizedBox(height:8),const Text('नोंद केल्यानंतर Treasurer तपासणी व मंजुरी देईल. ही online payment gateway सुविधा नाही.',style:TextStyle(fontSize:12,color:Colors.black54)),
+  ])),actions:[TextButton(onPressed:busy?null:()=>Navigator.pop(context),child:const Text('Cancel')),FilledButton(onPressed:busy?null:submit,child:busy?const SizedBox(height:16,width:16,child:CircularProgressIndicator(strokeWidth:2)):const Text('Submit'))]);
+}
+
+Future<void> showReceipt(BuildContext context,ApiClient api,String societyId,String paymentId)async{
+  showDialog(context:context,builder:(_)=>const AlertDialog(content:Row(children:[CircularProgressIndicator(),SizedBox(width:16),Text('Receipt लोड होत आहे...')])));
+  try{
+    final data=Map<String,dynamic>.from(await api.get('/societies/'+societyId+'/my/payments/'+paymentId+'/receipt') as Map);
+    if(!context.mounted)return;
+    Navigator.pop(context);
+    showDialog(context:context,builder:(_)=>AlertDialog(title:const Text('Payment Receipt'),content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text(data['societyName']?.toString()??'Galaxy Parivar',style:const TextStyle(fontWeight:FontWeight.bold)),
+      const Divider(),Text('Receipt: '+(data['receiptNumber']?.toString()??'-')),
+      Text('Member: '+(data['payerName']?.toString()??'-')),
+      Text('Event: '+(data['eventTitle']?.toString()??'-')),
+      Text('Flat: '+(data['wingCode']?.toString()??'')+' '+(data['flatNumber']?.toString()??'')),
+      Text('Amount: ₹'+(data['amount']?.toString()??'0')),
+      Text('Method: '+(data['paymentMethod']?.toString()??'-')),
+      Text('Paid: '+(data['paidAt']?.toString()??'-')),
+      Text('Approved by: '+(data['approvedBy']?.toString()??'-')),
+    ]),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Close'))]));
+  }catch(e){if(context.mounted){Navigator.pop(context);ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(api.error(e))));}}
 }
 
 class DataPage extends StatefulWidget {
