@@ -12,7 +12,7 @@ export class CommunityService {
   const client=await this.pool.connect();
   try{await client.query('BEGIN');
    const r=await client.query(`INSERT INTO society_announcements(society_id,title,message,priority,status,created_by_user_id,published_at) VALUES($1,$2,$3,$4,$5,$6,CASE WHEN $5='published' THEN NOW() END) RETURNING id,title,message,priority,status,published_at AS "publishedAt",created_at AS "createdAt"`,[societyId,dto.title.trim(),dto.message.trim(),dto.priority||'normal',status,actor]);
-   if(status==='published') await client.query(`INSERT INTO user_notifications(society_id,user_id,title,message,notification_type,entity_type,entity_id) SELECT $1,ur.user_id,$2,$3,'announcement','announcement',$4 FROM user_roles ur WHERE ur.society_id=$1 ON CONFLICT DO NOTHING`,[societyId,dto.title.trim(),dto.message.trim(),r.rows[0].id]);
+   if(status==='published') await client.query(`INSERT INTO user_notifications(society_id,user_id,title,message,notification_type,entity_type,entity_id) SELECT DISTINCT $1,ur.user_id,$2,$3,'announcement','announcement',$4 FROM user_roles ur WHERE ur.society_id=$1 ON CONFLICT DO NOTHING`,[societyId,dto.title.trim(),dto.message.trim(),r.rows[0].id]);
    await client.query(`INSERT INTO audit_logs(society_id,actor_user_id,action,entity_type,entity_id,details) VALUES($1,$2,'announcement.created','society_announcement',$3,$4::jsonb)`,[societyId,actor,r.rows[0].id,JSON.stringify({status,priority:dto.priority||'normal'})]);
    await client.query('COMMIT');return r.rows[0];
   }catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}
