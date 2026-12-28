@@ -85,9 +85,20 @@ export class VisitorsService {
 
   async markEntry(societyId: string, visitorId: string) {
     const result = await this.pool.query(
-      `UPDATE visitors SET status='checked_in', checked_in_at=NOW(), updated_at=NOW()
-       WHERE id=$1 AND society_id=$2 AND status='approved' AND expires_at>NOW()
-       RETURNING id,status,checked_in_at AS "checkedInAt"`,
+      `WITH changed AS (
+         UPDATE visitors SET status='checked_in', checked_in_at=NOW(), updated_at=NOW()
+         WHERE id=$1 AND society_id=$2 AND status='approved' AND expires_at>NOW()
+         RETURNING id, flat_id, visitor_name, status, checked_in_at
+       ), notified AS (
+         INSERT INTO in_app_notifications (user_id,society_id,title,body,event_type,entity_id)
+         SELECT u.id, $2, 'Visitor entered society',
+           c.visitor_name || ' has entered the society.', 'visitor.checked_in', c.id
+         FROM changed c
+         JOIN flat_memberships fm ON fm.flat_id=c.flat_id AND fm.status='active'
+         JOIN users u ON u.member_id=fm.member_id AND u.is_active=TRUE
+         RETURNING id
+       )
+       SELECT id,status,checked_in_at AS "checkedInAt" FROM changed`,
       [visitorId, societyId],
     );
     if (!result.rows[0]) throw new ConflictException('Gate entry denied: owner approval is missing or request expired');
@@ -96,9 +107,20 @@ export class VisitorsService {
 
   async markExit(societyId: string, visitorId: string) {
     const result = await this.pool.query(
-      `UPDATE visitors SET status='checked_out', checked_out_at=NOW(), updated_at=NOW()
-       WHERE id=$1 AND society_id=$2 AND status='checked_in'
-       RETURNING id,status,checked_out_at AS "checkedOutAt"`,
+      `WITH changed AS (
+         UPDATE visitors SET status='checked_out', checked_out_at=NOW(), updated_at=NOW()
+         WHERE id=$1 AND society_id=$2 AND status='checked_in'
+         RETURNING id, flat_id, visitor_name, status, checked_out_at
+       ), notified AS (
+         INSERT INTO in_app_notifications (user_id,society_id,title,body,event_type,entity_id)
+         SELECT u.id, $2, 'Visitor exited society',
+           c.visitor_name || ' has exited the society.', 'visitor.checked_out', c.id
+         FROM changed c
+         JOIN flat_memberships fm ON fm.flat_id=c.flat_id AND fm.status='active'
+         JOIN users u ON u.member_id=fm.member_id AND u.is_active=TRUE
+         RETURNING id
+       )
+       SELECT id,status,checked_out_at AS "checkedOutAt" FROM changed`,
       [visitorId, societyId],
     );
     if (!result.rows[0]) throw new ConflictException('Visitor is not currently checked in');
