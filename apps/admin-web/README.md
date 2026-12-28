@@ -1,15 +1,35 @@
-# Admin Web — Next.js
+# Galaxy Parivar Admin Web
 
-Next.js + TypeScript admin panel for society configuration and committee operations.
+Responsive Next.js + TypeScript committee portal. It uses the NestJS API only; it never connects directly to PostgreSQL.
 
-Planned areas:
-- Dashboard and pending approvals
-- Society, wings, flats and member management
-- Role and permission administration
-- Mandir pooja calendar
-- Events and contribution configuration
-- Treasurer payment verification and reconciliation
-- Income/expense ledger, receipts and reports
-- Announcements, complaints, gallery and audit log
+## Run locally
 
-The admin panel must use the shared NestJS API; it must not connect directly to PostgreSQL.
+```bash
+cd apps/admin-web
+npm install
+# Windows PowerShell:
+$env:NEXT_PUBLIC_API_BASE_URL="http://localhost:3000/api/v1"
+npm run dev
+```
+
+Open http://localhost:3000. Sign in with a registered mobile number and password, then enter the Society UUID. The admin dashboard requires the logged-in account to have the relevant society-scoped permissions.
+
+## Available screens
+
+- Admin dashboard metrics (property, members, events, finance and community)
+- Member list and pending membership approval/rejection
+- Pending payment approval/rejection for Treasurer
+- Events list, wings list and committee feedback queue
+- Responsive login and navigation
+
+## API configuration
+
+Set `NEXT_PUBLIC_API_BASE_URL` to the API origin plus `/api/v1`.
+
+## Current limitations
+
+- Initial operational foundation, not a production-ready release.
+- Member creation, wing/flat creation, event creation/publishing and announcement management forms are not yet included.
+- Access token is held in component memory; reloading signs the user out. Production should move authentication to secure HttpOnly cookies with CSRF protection.
+- API permissions are enforced server-side.
+- No deployment or production database changes are performed by this work.
