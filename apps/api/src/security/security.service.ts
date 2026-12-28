@@ -121,6 +121,35 @@ export class SecurityService {
     return result.rows;
   }
 
+  async savePhoto(societyId:string,visitorId:string,actorUserId:string,photoType:'visitor'|'vehicle'|'entry'|'exit',mimeType:string,data:Buffer) {
+    const visitor=await this.pool.query(
+      "SELECT id,status FROM society_visitors WHERE id=$1 AND society_id=$2",
+      [visitorId,societyId],
+    );
+    if(!visitor.rows[0]) throw new NotFoundException('Visitor not found');
+    if(photoType==='entry'&&visitor.rows[0].status!=='approved') throw new ConflictException('Entry photo can be added only after owner approval');
+    if(photoType==='exit'&&visitor.rows[0].status!=='checked_in') throw new ConflictException('Exit photo can be added only while visitor is inside');
+    const saved=await this.pool.query(
+      `INSERT INTO society_visitor_photos(society_id,visitor_id,photo_type,mime_type,photo_data,captured_by_user_id)
+       VALUES($1,$2,$3,$4,$5,$6)
+       ON CONFLICT(visitor_id,photo_type) DO UPDATE SET mime_type=EXCLUDED.mime_type,
+         photo_data=EXCLUDED.photo_data,captured_by_user_id=EXCLUDED.captured_by_user_id,created_at=NOW()
+       RETURNING id,photo_type AS "photoType",mime_type AS "mimeType",created_at AS "createdAt"`,
+      [societyId,visitorId,photoType,mimeType,data,actorUserId],
+    );
+    await this.audit(societyId,actorUserId,'visitor.photo_'+photoType,visitorId,{mimeType,bytes:data.length});
+    return saved.rows[0];
+  }
+
+  async getPhoto(societyId:string,visitorId:string,photoType:string) {
+    const result=await this.pool.query(
+      'SELECT mime_type AS "mimeType",photo_data AS "photoData" FROM society_visitor_photos WHERE society_id=$1 AND visitor_id=$2 AND photo_type=$3',
+      [societyId,visitorId,photoType],
+    );
+    if(!result.rows[0]) throw new NotFoundException('Visitor photo not found');
+    return result.rows[0];
+  }
+
   async checkIn(societyId: string, visitorId: string, actorUserId: string) {
     const result = await this.pool.query(
       `UPDATE society_visitors SET status='checked_in',entry_at=NOW(),updated_at=NOW()
