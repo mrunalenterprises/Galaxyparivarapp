@@ -31,3 +31,19 @@ Runnable NestJS API foundation is now present.
 - Role codes are loaded from the user's assigned roles. Fine-grained permission enforcement is the next implementation task; do not expose business-management routes until those guards are implemented.
 - This scaffold has not yet been run through CI or a local build in this environment.
 - Development/test database only. Never use production credentials or member data.
+
+
+## Society management endpoints
+All routes require a valid bearer token and the relevant permission assigned to the user's role in the requested society.
+
+- `GET /api/v1/societies/:societyId` — society details (`society.read`)
+- `GET /api/v1/societies/:societyId/wings` — list wings with active flat counts (`society.read`)
+- `POST /api/v1/societies/:societyId/wings` — create a wing (`society.manage`)
+- `PATCH /api/v1/societies/:societyId/wings/:wingId` — update/deactivate a wing (`society.manage`)
+- `GET /api/v1/societies/:societyId/wings/:wingId/flats` — list flats (`society.read`)
+- `POST /api/v1/societies/:societyId/wings/:wingId/flats` — create a flat (`society.manage`)
+- `PATCH /api/v1/societies/:societyId/wings/:wingId/flats/:flatId` — update/deactivate a flat (`society.manage`)
+
+Wing and flat counts are dynamic. Wing/flat creation and updates write audit log records. Deactivation is preferred over deletion to preserve history.
+
+Migration `003_society_management_indexes.sql` adds indexes for wing, flat and household lookups. Apply migrations in numeric order.
