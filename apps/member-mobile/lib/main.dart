@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:image_picker/image_picker.dart';
 import 'push_notification_service.dart';
 
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
@@ -46,6 +47,10 @@ class ApiClient {
   Future<dynamic> get(String path) async => (await dio.get(path)).data;
   Future<dynamic> post(String path, Map<String,dynamic> body) async => (await dio.post(path, data: body)).data;
   Future<dynamic> patch(String path, Map<String,dynamic> body) async => (await dio.patch(path, data: body)).data;
+  Future<void> uploadVisitorPhoto(String societyId,String visitorId,String photoType,XFile photo) async {
+    final form=FormData.fromMap({'photo':await MultipartFile.fromFile(photo.path,filename:photo.name)});
+    await dio.post('/societies/'+societyId+'/security/visitors/'+visitorId+'/photos/'+photoType,data:form,options:Options(contentType:'multipart/form-data'));
+  }
   Future<void> unregisterPushDevice(String societyId, String token) async {
     await dio.delete('/societies/' + societyId + '/push-devices', data: {'token': token});
   }
@@ -181,16 +186,18 @@ class GateVisitorPage extends StatefulWidget {
 }
 class _GateVisitorPageState extends State<GateVisitorPage> {
   bool loading=true,busy=false; String filter='pending',error=''; List<dynamic> rows=[]; Timer? _refreshTimer;
+  final ImagePicker _picker=ImagePicker();
+  Future<XFile?> _capturePhoto() async {try{return await _picker.pickImage(source:ImageSource.camera,imageQuality:78,maxWidth:1600);}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Camera उघडता आला नाही: '+e.toString())));return null;}}
   @override void initState(){super.initState();load();_refreshTimer=Timer.periodic(const Duration(seconds:8),(_)=>load(silent:true));}
   @override void dispose(){_refreshTimer?.cancel();super.dispose();}
   Future<void> load({bool silent=false}) async {if(!silent&&mounted)setState(()=>loading=true);try{final d=await widget.api.get('/societies/'+widget.societyId+'/security/visitors?status='+filter);if(mounted)setState(() { rows=d is List?d:[]; error=''; });}catch(e){if(mounted&&!silent)setState(()=>error=widget.api.error(e));}finally{if(mounted&&!silent)setState(()=>loading=false);}}
-  Future<void> act(String id,String action) async {setState(()=>busy=true);try{await widget.api.post('/societies/'+widget.societyId+'/security/visitors/'+id+'/'+action,{});await load();}catch(e){setState(()=>error=widget.api.error(e));}finally{if(mounted)setState(()=>busy=false);}}
+  Future<void> act(String id,String action) async {final photo=await _capturePhoto();if(photo==null)return;setState(()=>busy=true);try{await widget.api.uploadVisitorPhoto(widget.societyId,id,action=='check-in'?'entry':'exit',photo);await widget.api.post('/societies/'+widget.societyId+'/security/visitors/'+id+'/'+action,{});await load();}catch(e){if(mounted)setState(()=>error=widget.api.error(e));}finally{if(mounted)setState(()=>busy=false);}}
   Future<void> registerVisitor() async {
     final wingsData=await widget.api.get('/societies/'+widget.societyId+'/wings');
     final wings=wingsData is List?wingsData:<dynamic>[];
     if(!mounted)return;
     if(wings.isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Society मध्ये Wing उपलब्ध नाही.')));return;}
-    String? wingId,flatId; List<dynamic> flats=[]; String type='guest';
+    String? wingId,flatId; List<dynamic> flats=[]; String type='guest'; XFile? visitorPhoto,vehiclePhoto;
     final name=TextEditingController(),mobile=TextEditingController(),purpose=TextEditingController(),vehicle=TextEditingController();
     await showDialog(context:context,builder:(dialogContext)=>StatefulBuilder(builder:(context,setDialog)=>AlertDialog(
       title:const Text('नवीन Visitor Entry'),
@@ -202,9 +209,11 @@ class _GateVisitorPageState extends State<GateVisitorPage> {
         const SizedBox(height:10),DropdownButtonFormField<String>(decoration:const InputDecoration(labelText:'Flat'),value:flatId,items:flats.map((x){final f=Map<String,dynamic>.from(x as Map);return DropdownMenuItem(value:f['id'].toString(),child:Text(f['flatNumber'].toString()));}).toList(),onChanged:(v)=>setDialog(()=>flatId=v)),
         const SizedBox(height:10),TextField(controller:purpose,decoration:const InputDecoration(labelText:'येण्याचे कारण')),
         const SizedBox(height:10),TextField(controller:vehicle,decoration:const InputDecoration(labelText:'Vehicle Number (Optional)')),
+        const SizedBox(height:12),OutlinedButton.icon(onPressed:()async{final p=await _capturePhoto();if(p!=null)setDialog(()=>visitorPhoto=p);},icon:const Icon(Icons.camera_alt),label:Text(visitorPhoto==null?'Visitor Photo (Optional)':'Visitor Photo Captured')),
+        OutlinedButton.icon(onPressed:()async{final p=await _capturePhoto();if(p!=null)setDialog(()=>vehiclePhoto=p);},icon:const Icon(Icons.directions_car),label:Text(vehiclePhoto==null?'Vehicle Photo (Optional)':'Vehicle Photo Captured')),
       ]))),
       actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Cancel')),FilledButton(onPressed:flatId==null||name.text.trim().length<2||purpose.text.trim().length<2?null:()async{
-        try{await widget.api.post('/societies/'+widget.societyId+'/security/visitors',{'flatId':flatId,'visitorName':name.text.trim(),'mobileNumber':mobile.text.trim().isEmpty?null:mobile.text.trim(),'purpose':purpose.text.trim(),'visitorType':type,'vehicleNumber':vehicle.text.trim().isEmpty?null:vehicle.text.trim()});if(dialogContext.mounted)Navigator.pop(dialogContext);await load();if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Visitor नोंदवला. Flat Owner कडे Approval Alert पाठवला आहे.')));}catch(e){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(widget.api.error(e))));}
+        try{final created=await widget.api.post('/societies/'+widget.societyId+'/security/visitors',{'flatId':flatId,'visitorName':name.text.trim(),'mobileNumber':mobile.text.trim().isEmpty?null:mobile.text.trim(),'purpose':purpose.text.trim(),'visitorType':type,'vehicleNumber':vehicle.text.trim().isEmpty?null:vehicle.text.trim()});final visitorId=(created as Map)['id'].toString();if(visitorPhoto!=null)await widget.api.uploadVisitorPhoto(widget.societyId,visitorId,'visitor',visitorPhoto!);if(vehiclePhoto!=null)await widget.api.uploadVisitorPhoto(widget.societyId,visitorId,'vehicle',vehiclePhoto!);if(dialogContext.mounted)Navigator.pop(dialogContext);await load();if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Visitor नोंदवला. Flat Owner कडे Approval Alert पाठवला आहे.')));}catch(e){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(widget.api.error(e))));}
       },child:const Text('Send Owner Approval'))],
     )));
     name.dispose();mobile.dispose();purpose.dispose();vehicle.dispose();
