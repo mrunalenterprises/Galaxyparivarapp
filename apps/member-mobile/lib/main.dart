@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -47,6 +48,10 @@ class ApiClient {
   Future<dynamic> get(String path) async => (await dio.get(path)).data;
   Future<dynamic> post(String path, Map<String,dynamic> body) async => (await dio.post(path, data: body)).data;
   Future<dynamic> patch(String path, Map<String,dynamic> body) async => (await dio.patch(path, data: body)).data;
+  Future<List<int>> getVisitorPhoto(String societyId,String visitorId,String photoType) async {
+    final r=await dio.get<List<int>>('/societies/'+societyId+'/security/visitors/'+visitorId+'/photos/'+photoType,options:Options(responseType:ResponseType.bytes));
+    return r.data??<int>[];
+  }
   Future<void> uploadVisitorPhoto(String societyId,String visitorId,String photoType,XFile photo) async {
     final form=FormData.fromMap({'photo':await MultipartFile.fromFile(photo.path,filename:photo.name)});
     await dio.post('/societies/'+societyId+'/security/visitors/'+visitorId+'/photos/'+photoType,data:form,options:Options(contentType:'multipart/form-data'));
@@ -191,6 +196,17 @@ class _GateVisitorPageState extends State<GateVisitorPage> {
   @override void initState(){super.initState();load();_refreshTimer=Timer.periodic(const Duration(seconds:8),(_)=>load(silent:true));}
   @override void dispose(){_refreshTimer?.cancel();super.dispose();}
   Future<void> load({bool silent=false}) async {if(!silent&&mounted)setState(()=>loading=true);try{final d=await widget.api.get('/societies/'+widget.societyId+'/security/visitors?status='+filter);if(mounted)setState(() { rows=d is List?d:[]; error=''; });}catch(e){if(mounted&&!silent)setState(()=>error=widget.api.error(e));}finally{if(mounted&&!silent)setState(()=>loading=false);}}
+  Future<void> viewPhoto(String id,String photoType) async {
+    try {
+      final bytes=await widget.api.getVisitorPhoto(widget.societyId,id,photoType);
+      if(!mounted)return;
+      await showDialog(context:context,builder:(context)=>Dialog(child:Padding(padding:const EdgeInsets.all(12),child:Column(mainAxisSize:MainAxisSize.min,children:[
+        Text(photoType.toUpperCase(),style:const TextStyle(fontWeight:FontWeight.bold)),
+        const SizedBox(height:10),ConstrainedBox(constraints:const BoxConstraints(maxHeight:520,maxWidth:420),child:Image.memory(Uint8List.fromList(bytes),fit:BoxFit.contain)),
+        TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Close')),
+      ]))));
+    } catch(e) { if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(widget.api.error(e)))); }
+  }
   Future<void> act(String id,String action) async {final photo=await _capturePhoto();if(photo==null)return;setState(()=>busy=true);try{await widget.api.uploadVisitorPhoto(widget.societyId,id,action=='check-in'?'entry':'exit',photo);await widget.api.post('/societies/'+widget.societyId+'/security/visitors/'+id+'/'+action,{});await load();}catch(e){if(mounted)setState(()=>error=widget.api.error(e));}finally{if(mounted)setState(()=>busy=false);}}
   Future<void> registerVisitor() async {
     final wingsData=await widget.api.get('/societies/'+widget.societyId+'/wings');
@@ -232,6 +248,7 @@ class _GateVisitorPageState extends State<GateVisitorPage> {
         const SizedBox(height:5),Text('Flat '+(v['wingCode']?.toString()??'')+'-'+(v['flatNumber']?.toString()??'')),
         Text(v['visitorType']?.toString().toUpperCase()??'GUEST'),Text(v['purpose']?.toString()??''),
         if(v['mobileNumber']!=null)Text('Mobile: '+v['mobileNumber'].toString()),
+        if((v['photoTypes'] as List? ?? []).isNotEmpty)Wrap(spacing:6,children:(v['photoTypes'] as List).map((p)=>ActionChip(avatar:const Icon(Icons.photo,size:16),label:Text(p.toString().toUpperCase()),onPressed:()=>viewPhoto(id,p.toString()))).toList()),
         const SizedBox(height:8),Row(children:[Chip(label:Text(status.toUpperCase())),const Spacer(),
           if(status=='approved')FilledButton.icon(onPressed:busy?null:()=>act(id,'check-in'),icon:const Icon(Icons.login),label:const Text('Check In')),
           if(status=='checked_in')FilledButton.icon(onPressed:busy?null:()=>act(id,'check-out'),icon:const Icon(Icons.logout),label:const Text('Check Out')),
