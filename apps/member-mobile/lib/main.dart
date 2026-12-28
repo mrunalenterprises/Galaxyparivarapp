@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'push_notification_service.dart';
+
+final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 
 const apiBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'http://10.0.2.2:3000/api/v1');
 
@@ -11,6 +14,7 @@ class GalaxyParivarApp extends StatelessWidget {
   const GalaxyParivarApp({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
+    navigatorKey: appNavigatorKey,
     title: 'Galaxy Parivar', debugShowCheckedModeBanner: false,
     theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF3157A4)), useMaterial3: true, scaffoldBackgroundColor: const Color(0xFFF5F7FB)),
     home: const SessionGate(),
@@ -62,6 +66,13 @@ class ApiClient {
   }
 }
 
+void _openVisitorFromPush(ApiClient api,String societyId,String entityType,String entityId) {
+  if(entityType!='society_visitor') return;
+  final navigator=appNavigatorKey.currentState;
+  if(navigator==null) return;
+  navigator.push(MaterialPageRoute(builder:(_)=>OwnerVisitorApprovalsPage(api:api,societyId:societyId,focusVisitorId:entityId)));
+}
+
 class SessionGate extends StatefulWidget {
   const SessionGate({super.key});
   @override State<SessionGate> createState() => _SessionGateState();
@@ -77,6 +88,7 @@ class _SessionGateState extends State<SessionGate> {
     if (t != null && t.isNotEmpty && societyId != null && societyId.isNotEmpty) {
       await PushNotificationService.instance.start(
         registerToken: (fcmToken, platform) => api.registerPushDevice(societyId, fcmToken, platform),
+        onNotificationTap: (type,id) => _openVisitorFromPush(api,societyId,type,id),
       );
     }
     final roles = await storage.read(key:'userRoles') ?? '';
@@ -120,6 +132,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try { await widget.api.login(mobile.text,password.text); await widget.api.storage.write(key:'societyId',value:society.text.trim());
       await PushNotificationService.instance.start(
         registerToken: (token, platform) => widget.api.registerPushDevice(society.text.trim(), token, platform),
+        onNotificationTap: (type,id) => _openVisitorFromPush(widget.api,society.text.trim(),type,id),
       );
       widget.onLogin(); }
     catch(e){setState(()=>errorText=widget.api.error(e));}
@@ -159,9 +172,10 @@ class GateVisitorPage extends StatefulWidget {
   @override State<GateVisitorPage> createState()=>_GateVisitorPageState();
 }
 class _GateVisitorPageState extends State<GateVisitorPage> {
-  bool loading=true,busy=false; String filter='pending',error=''; List<dynamic> rows=[];
-  @override void initState(){super.initState();load();}
-  Future<void> load() async {setState(()=>loading=true);try{final d=await widget.api.get('/societies/'+widget.societyId+'/security/visitors?status='+filter);if(mounted)setState(()=>rows=d is List?d:[]);}catch(e){if(mounted)setState(()=>error=widget.api.error(e));}finally{if(mounted)setState(()=>loading=false);}}
+  bool loading=true,busy=false; String filter='pending',error=''; List<dynamic> rows=[]; Timer? _refreshTimer;
+  @override void initState(){super.initState();load();_refreshTimer=Timer.periodic(const Duration(seconds:8),(_)=>load(silent:true));}
+  @override void dispose(){_refreshTimer?.cancel();super.dispose();}
+  Future<void> load({bool silent=false}) async {if(!silent&&mounted)setState(()=>loading=true);try{final d=await widget.api.get('/societies/'+widget.societyId+'/security/visitors?status='+filter);if(mounted)setState(()=>{rows=d is List?d:[],error=''});}catch(e){if(mounted&&!silent)setState(()=>error=widget.api.error(e));}finally{if(mounted&&!silent)setState(()=>loading=false);}}
   Future<void> act(String id,String action) async {setState(()=>busy=true);try{await widget.api.post('/societies/'+widget.societyId+'/security/visitors/'+id+'/'+action,{});await load();}catch(e){setState(()=>error=widget.api.error(e));}finally{if(mounted)setState(()=>busy=false);}}
   Future<void> registerVisitor() async {
     final wingsData=await widget.api.get('/societies/'+widget.societyId+'/wings');
@@ -444,8 +458,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
 }
 
 class OwnerVisitorApprovalsPage extends StatefulWidget {
-  const OwnerVisitorApprovalsPage({super.key,required this.api,required this.societyId});
-  final ApiClient api; final String societyId;
+  const OwnerVisitorApprovalsPage({super.key,required this.api,required this.societyId,this.focusVisitorId});
+  final ApiClient api; final String societyId; final String? focusVisitorId;
   @override State<OwnerVisitorApprovalsPage> createState()=>_OwnerVisitorApprovalsPageState();
 }
 class _OwnerVisitorApprovalsPageState extends State<OwnerVisitorApprovalsPage> {
