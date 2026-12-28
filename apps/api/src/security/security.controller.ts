@@ -18,8 +18,44 @@ export class SecurityController {
 
   @Get()
   @RequirePermission('security.visitors.read')
-  list(@Param('societyId') societyId:string,@Query('status') status?:string) {
-    return this.security.list(societyId,status);
+  list(@Param('societyId') societyId:string,@Query('status') status?:string,
+    @Query('from') from?:string,@Query('to') to?:string,@Query('wingId') wingId?:string,@Query('flatId') flatId?:string) {
+    this.validateDates(from,to);
+    return this.security.list(societyId,{status,from,to,wingId,flatId});
+  }
+
+  @Get('reports/daily')
+  @RequirePermission('security.visitors.read')
+  dailyReport(@Param('societyId') societyId:string,@Query('date') date?:string) {
+    const reportDate=date||new Date().toISOString().slice(0,10);
+    this.validateDates(reportDate,reportDate);
+    return this.security.dailyReport(societyId,reportDate);
+  }
+
+  @Get('export')
+  @RequirePermission('security.visitors.read')
+  async export(@Param('societyId') societyId:string,@Query('status') status:string|undefined,
+    @Query('from') from:string|undefined,@Query('to') to:string|undefined,
+    @Query('wingId') wingId:string|undefined,@Query('flatId') flatId:string|undefined,@Res() res:Response) {
+    this.validateDates(from,to);
+    const rows=await this.security.list(societyId,{status,from,to,wingId,flatId,limit:5000});
+    const columns=['createdAt','wingCode','flatNumber','visitorName','mobileNumber','visitorType','purpose','vehicleNumber','status','entryAt','exitAt','registeredBy','reviewedBy','reviewNote'];
+    const csv=[columns.join(','),...rows.map(row=>columns.map(key=>this.csvCell(row[key])).join(','))].join('\\r\\n');
+    res.setHeader('Content-Type','text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition','attachment; filename="galaxy-parivar-visitor-history.csv"');
+    res.setHeader('Cache-Control','private, no-store');
+    res.send('\\uFEFF'+csv);
+  }
+
+  private validateDates(from?:string,to?:string) {
+    const valid=(value?:string)=>!value||(/^\\d{4}-\\d{2}-\\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+'T00:00:00Z'))&&new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value);
+    if(!valid(from)||!valid(to)) throw new BadRequestException('Dates must use YYYY-MM-DD format');
+    if(from&&to&&from>to) throw new BadRequestException('From date cannot be after To date');
+  }
+
+  private csvCell(value:unknown) {
+    const raw=value===null||value===undefined?'':value instanceof Date?value.toISOString():String(value);
+    return '"'+raw.replace(/"/g,'""')+'"';
   }
 
   @Post()
