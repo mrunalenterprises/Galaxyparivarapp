@@ -1,0 +1,98 @@
+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Pool } from 'pg';
+import { PG_POOL } from '../database/database.constants';
+
+@Injectable()
+export class SecurityService {
+  constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
+
+  async register(societyId: string, actorUserId: string, dto: {
+    flatId: string; visitorName: string; mobileNumber?: string; purpose: string;
+    visitorType: string; vehicleNumber?: string;
+  }) {
+    const flat = await this.pool.query(
+      'SELECT id FROM flats WHERE id=$1 AND society_id=$2 AND is_active=TRUE',
+      [dto.flatId, societyId],
+    );
+    if (!flat.rows[0]) throw new NotFoundException('Active flat not found in this society');
+    const result = await this.pool.query(
+      `INSERT INTO society_visitors
+        (society_id,flat_id,visitor_name,mobile_number,purpose,visitor_type,vehicle_number,created_by_user_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+       RETURNING id,flat_id AS "flatId",visitor_name AS "visitorName",
+         mobile_number AS "mobileNumber",purpose,visitor_type AS "visitorType",
+         vehicle_number AS "vehicleNumber",status,created_at AS "createdAt"`,
+      [societyId,dto.flatId,dto.visitorName.trim(),dto.mobileNumber || null,
+        dto.purpose.trim(),dto.visitorType,dto.vehicleNumber?.trim() || null,actorUserId],
+    );
+    const visitor = result.rows[0];
+    await this.audit(societyId, actorUserId, 'visitor.registered', visitor.id, { flatId: dto.flatId });
+    return visitor;
+  }
+
+  async list(societyId: string, status?: string) {
+    const valid = status && ['pending','approved','denied','checked_in','checked_out'].includes(status) ? status : null;
+    const result = await this.pool.query(
+      `SELECT v.id,v.flat_id AS "flatId",w.code AS "wingCode",f.flat_number AS "flatNumber",
+        v.visitor_name AS "visitorName",v.mobile_number AS "mobileNumber",v.purpose,
+        v.visitor_type AS "visitorType",v.vehicle_number AS "vehicleNumber",v.status,
+        v.entry_at AS "entryAt",v.exit_at AS "exitAt",v.review_note AS "reviewNote",
+        v.created_at AS "createdAt",creator.full_name AS "registeredBy",
+        reviewer.full_name AS "reviewedBy"
+       FROM society_visitors v
+       JOIN flats f ON f.id=v.flat_id
+       JOIN wings w ON w.id=f.wing_id
+       JOIN users creator ON creator.id=v.created_by_user_id
+       LEFT JOIN users reviewer ON reviewer.id=v.reviewed_by_user_id
+       WHERE v.society_id=$1 AND ($2::text IS NULL OR v.status=$2)
+       ORDER BY CASE v.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 WHEN 'checked_in' THEN 2 ELSE 3 END,
+         v.created_at DESC LIMIT 300`,
+      [societyId,valid],
+    );
+    return result.rows;
+  }
+
+  async decide(societyId: string, visitorId: string, actorUserId: string, dto: {status:'approved'|'denied';reviewNote?:string}) {
+    const result = await this.pool.query(
+      `UPDATE society_visitors SET status=$3,reviewed_by_user_id=$4,review_note=$5,updated_at=NOW()
+       WHERE id=$1 AND society_id=$2 AND status='pending'
+       RETURNING id,flat_id AS "flatId",visitor_name AS "visitorName",status`,
+      [visitorId,societyId,dto.status,actorUserId,dto.reviewNote?.trim() || null],
+    );
+    if (!result.rows[0]) throw new ConflictException('Visitor not found or request already reviewed');
+    await this.audit(societyId,actorUserId,'visitor.'+dto.status,visitorId,{reviewNote:dto.reviewNote || null});
+    return result.rows[0];
+  }
+
+  async checkIn(societyId: string, visitorId: string, actorUserId: string) {
+    const result = await this.pool.query(
+      `UPDATE society_visitors SET status='checked_in',entry_at=NOW(),updated_at=NOW()
+       WHERE id=$1 AND society_id=$2 AND status='approved'
+       RETURNING id,visitor_name AS "visitorName",status,entry_at AS "entryAt"`,
+      [visitorId,societyId],
+    );
+    if (!result.rows[0]) throw new ConflictException('Only approved visitors can check in');
+    await this.audit(societyId,actorUserId,'visitor.checked_in',visitorId,{});
+    return result.rows[0];
+  }
+
+  async checkOut(societyId: string, visitorId: string, actorUserId: string) {
+    const result = await this.pool.query(
+      `UPDATE society_visitors SET status='checked_out',exit_at=NOW(),updated_at=NOW()
+       WHERE id=$1 AND society_id=$2 AND status='checked_in'
+       RETURNING id,visitor_name AS "visitorName",status,entry_at AS "entryAt",exit_at AS "exitAt"`,
+      [visitorId,societyId],
+    );
+    if (!result.rows[0]) throw new ConflictException('Visitor is not currently checked in');
+    await this.audit(societyId,actorUserId,'visitor.checked_out',visitorId,{});
+    return result.rows[0];
+  }
+
+  private async audit(societyId:string,actorUserId:string,action:string,visitorId:string,details:Record<string,unknown>) {
+    await this.pool.query(
+      `INSERT INTO audit_logs(society_id,actor_user_id,action,entity_type,entity_id,details)
+       VALUES($1,$2,$3,'society_visitor',$4,$5::jsonb)`,
+      [societyId,actorUserId,action,visitorId,JSON.stringify(details)],
+    );
+  }
+}
