@@ -136,4 +136,44 @@ export class MembersService {
       client.release();
     }
   }
+
+  async updateMember(
+    societyId: string, memberId: string, actorUserId: string,
+    dto: { fullName: string; mobileNumber: string; email?: string },
+  ) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const updated = await client.query(
+        `UPDATE members
+         SET full_name = $3, mobile_number = $4, email = $5, updated_at = NOW()
+         WHERE id = $1 AND society_id = $2
+         RETURNING id, full_name AS "fullName", mobile_number AS "mobileNumber",
+                   email, is_active AS "isActive", updated_at AS "updatedAt"`,
+        [memberId, societyId, dto.fullName.trim(), dto.mobileNumber,
+          dto.email?.trim().toLowerCase() || null],
+      );
+      if (!updated.rows[0]) {
+        throw new NotFoundException('Member not found in this society');
+      }
+      await client.query(
+        `INSERT INTO audit_logs(society_id, actor_user_id, action, entity_type, entity_id, details)
+         VALUES ($1, $2, 'member.updated', 'member', $3, $4::jsonb)`,
+        [societyId, actorUserId, memberId, JSON.stringify({
+          fullName: dto.fullName.trim(), mobileNumber: dto.mobileNumber,
+          email: dto.email?.trim().toLowerCase() || null,
+        })],
+      );
+      await client.query('COMMIT');
+      return updated.rows[0];
+    } catch (error) {
+      await client.query('ROLLBACK');
+      if ((error as { code?: string }).code === '23505') {
+        throw new ConflictException('A member with this mobile number is already registered');
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
 }
