@@ -65,7 +65,17 @@ class _SessionGateState extends State<SessionGate> {
   late final ApiClient api;
   String? token; bool checking = true;
   @override void initState() { super.initState(); api = ApiClient(storage); restore(); }
-  Future<void> restore() async { final t = await storage.read(key:'accessToken'); if (!mounted) return; setState(() { token=t; checking=false; }); }
+  Future<void> restore() async {
+    final t = await storage.read(key:'accessToken');
+    final societyId = await storage.read(key:'societyId');
+    if (t != null && t.isNotEmpty && societyId != null && societyId.isNotEmpty) {
+      await PushNotificationService.instance.start(
+        registerToken: (fcmToken, platform) => api.registerPushDevice(societyId, fcmToken, platform),
+      );
+    }
+    if (!mounted) return;
+    setState(() { token=t; checking=false; });
+  }
   @override Widget build(BuildContext context) {
     if (checking) return const Scaffold(body: Center(child:CircularProgressIndicator()));
     return token == null || token!.isEmpty
