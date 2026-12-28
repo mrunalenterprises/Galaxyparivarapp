@@ -19,12 +19,12 @@ export class MembersService {
                   'wingName', w.name, 'relationship', fm.relationship,
                   'familyRelation', fm.family_relation, 'status', fm.status
                 ) ORDER BY w.sort_order, f.flat_number)
-                FILTER (WHERE fm.id IS NOT NULL), '[]'::json
+                FILTER (WHERE fm.id IS NOT NULL AND f.id IS NOT NULL), '[]'::json
               ) AS memberships
        FROM members m
        LEFT JOIN flat_memberships fm ON fm.member_id = m.id
-       LEFT JOIN flats f ON f.id = fm.flat_id
-       LEFT JOIN wings w ON w.id = f.wing_id
+       LEFT JOIN flats f ON f.id = fm.flat_id AND f.society_id = m.society_id
+       LEFT JOIN wings w ON w.id = f.wing_id AND w.society_id = m.society_id
        WHERE m.society_id = $1
          AND ($2::text IS NULL OR m.full_name ILIKE '%' || $2 || '%'
               OR m.mobile_number ILIKE '%' || $2 || '%')
