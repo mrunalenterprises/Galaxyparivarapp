@@ -252,6 +252,53 @@ export class SecurityService {
     return result.rows[0];
   }
 
+  async securityAudit(societyId:string,from?:string,to?:string) {
+    const events=await this.pool.query(
+      `SELECT a.id,a.action,a.entity_id AS "visitorId",a.details,a.created_at AS "createdAt",
+        u.full_name AS "actorName",u.mobile_number AS "actorMobile",
+        v.visitor_name AS "visitorName",v.mobile_number AS "visitorMobile",
+        w.code AS "wingCode",f.flat_number AS "flatNumber"
+       FROM audit_logs a
+       LEFT JOIN users u ON u.id=a.actor_user_id
+       LEFT JOIN society_visitors v ON v.id::text=a.entity_id AND v.society_id=a.society_id
+       LEFT JOIN flats f ON f.id=v.flat_id
+       LEFT JOIN wings w ON w.id=f.wing_id
+       WHERE a.society_id=$1 AND a.entity_type='society_visitor'
+         AND a.action LIKE 'visitor.%'
+         AND ($2::date IS NULL OR a.created_at >= $2::date)
+         AND ($3::date IS NULL OR a.created_at < ($3::date + INTERVAL '1 day'))
+       ORDER BY a.created_at DESC LIMIT 500`,
+      [societyId,from||null,to||null],
+    );
+    const repeated=await this.pool.query(
+      `SELECT mobile_number AS "visitorMobile",COUNT(*)::int AS "attemptCount",
+        MAX(visitor_name) AS "visitorName",MAX(created_at) AS "lastSeenAt",
+        COUNT(DISTINCT flat_id)::int AS "flatCount"
+       FROM society_visitors
+       WHERE society_id=$1 AND mobile_number IS NOT NULL AND mobile_number<>''
+         AND created_at>=NOW()-INTERVAL '24 hours'
+       GROUP BY mobile_number HAVING COUNT(*)>=3
+       ORDER BY COUNT(*) DESC LIMIT 100`,
+      [societyId],
+    );
+    const denied=await this.pool.query(
+      `SELECT v.flat_id AS "flatId",w.code AS "wingCode",f.flat_number AS "flatNumber",
+        COUNT(*)::int AS "deniedCount",MAX(v.updated_at) AS "lastDeniedAt"
+       FROM society_visitors v JOIN flats f ON f.id=v.flat_id JOIN wings w ON w.id=f.wing_id
+       WHERE v.society_id=$1 AND v.status='denied' AND v.updated_at>=NOW()-INTERVAL '24 hours'
+       GROUP BY v.flat_id,w.code,f.flat_number HAVING COUNT(*)>=3
+       ORDER BY COUNT(*) DESC LIMIT 100`,
+      [societyId],
+    );
+    const qrRejected=events.rows.filter((e:any)=>e.action==='visitor.qr_rejected').length;
+    const alerts=[
+      ...repeated.rows.map((r:any)=>({type:'repeated_mobile',severity:'warning',title:'Repeated visitor registrations',description:r.visitorMobile+' — '+r.attemptCount+' registrations in 24 hours across '+r.flatCount+' flats',...r})),
+      ...denied.rows.map((r:any)=>({type:'repeated_denial',severity:'review',title:'Multiple denied visitor requests',description:r.wingCode+'-'+r.flatNumber+' — '+r.deniedCount+' denied requests in 24 hours',...r})),
+      ...(qrRejected?[{type:'qr_rejected',severity:'review',title:'Rejected QR attempts',description:qrRejected+' rejected QR attempts in the selected audit period'}]:[]),
+    ];
+    return {events:events.rows,alerts,summary:{events:events.rowCount||0,repeatedMobileGroups:repeated.rowCount||0,repeatedDenialFlats:denied.rowCount||0,rejectedQrAttempts:qrRejected}};
+  }
+
   private async audit(societyId:string,actorUserId:string,action:string,visitorId:string,details:Record<string,unknown>) {
     await this.pool.query(
       `INSERT INTO audit_logs(society_id,actor_user_id,action,entity_type,entity_id,details)
