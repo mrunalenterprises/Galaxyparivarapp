@@ -1,4 +1,5 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { createHash, randomBytes } from 'crypto';
 import { Pool } from 'pg';
 import { PG_POOL } from '../database/database.constants';
 import { PushNotificationService } from '../community/push-notification.service';
@@ -80,7 +81,21 @@ export class SecurityService {
       [visitorId,societyId,userId,dto.status,dto.reviewNote?.trim()||null],
     );
     if(!result.rows[0]) throw new ConflictException('Visitor request is no longer pending or you are not an active linked owner of this flat');
-    await this.audit(societyId,userId,'visitor.owner_'+dto.status,visitorId,{reviewNote:dto.reviewNote||null});
+    let qrPassToken:string|undefined;
+    let qrPassExpiresAt:string|undefined;
+    if(dto.status==='approved') {
+      qrPassToken=randomBytes(32).toString('hex');
+      const expires=await this.pool.query(
+        `INSERT INTO society_visitor_qr_passes(society_id,visitor_id,token_hash,expires_at)
+         VALUES($1,$2,$3,NOW()+INTERVAL '24 hours')
+         ON CONFLICT(visitor_id) DO UPDATE SET token_hash=EXCLUDED.token_hash,
+           expires_at=EXCLUDED.expires_at,redeemed_at=NULL,created_at=NOW()
+         RETURNING expires_at AS "expiresAt"`,
+        [societyId,visitorId,createHash('sha256').update(qrPassToken).digest('hex')],
+      );
+      qrPassExpiresAt=expires.rows[0].expiresAt;
+    }
+    await this.audit(societyId,userId,'visitor.owner_'+dto.status,visitorId,{reviewNote:dto.reviewNote||null,qrPassIssued:!!qrPassToken});
     const gateUsers=await this.pool.query<{userId:string}>(
       `SELECT DISTINCT ur.user_id AS "userId" FROM user_roles ur
        JOIN roles r ON r.id=ur.role_id WHERE ur.society_id=$1 AND r.code='security_guard'`,
@@ -96,7 +111,7 @@ export class SecurityService {
       );
       await this.push.sendToUser(societyId,guard.userId,title,message,'society_visitor',visitorId);
     }
-    return result.rows[0];
+    return {...result.rows[0],...(qrPassToken?{qrPassToken,qrPassExpiresAt}: {})};
   }
 
   async list(societyId: string, status?: string) {
@@ -148,6 +163,27 @@ export class SecurityService {
       [societyId,visitorId,photoType],
     );
     if(!result.rows[0]) throw new NotFoundException('Visitor photo not found');
+    return result.rows[0];
+  }
+
+  async checkInWithQr(societyId:string,visitorId:string,actorUserId:string,token:string) {
+    if(!/^[a-f0-9]{64}$/.test(token)) throw new ConflictException('Invalid visitor QR pass');
+    const tokenHash=createHash('sha256').update(token).digest('hex');
+    const result=await this.pool.query(
+      `WITH valid_pass AS (
+         UPDATE society_visitor_qr_passes p SET redeemed_at=NOW()
+         WHERE p.visitor_id=$1 AND p.society_id=$2 AND p.token_hash=$3
+           AND p.redeemed_at IS NULL AND p.expires_at>NOW()
+           AND EXISTS(SELECT 1 FROM society_visitors v WHERE v.id=p.visitor_id AND v.status='approved')
+         RETURNING p.visitor_id
+       )
+       UPDATE society_visitors v SET status='checked_in',entry_at=NOW(),updated_at=NOW()
+       FROM valid_pass p WHERE v.id=p.visitor_id AND v.society_id=$2 AND v.status='approved'
+       RETURNING v.id,v.visitor_name AS "visitorName",v.status,v.entry_at AS "entryAt"`,
+      [visitorId,societyId,tokenHash],
+    );
+    if(!result.rows[0]) throw new ConflictException('QR pass is invalid, expired, already used, or visitor is not approved');
+    await this.audit(societyId,actorUserId,'visitor.qr_checked_in',visitorId,{});
     return result.rows[0];
   }
 
