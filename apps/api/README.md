@@ -75,3 +75,12 @@ Apply `database/migrations/007_payment_management.sql` after migration 006. Gran
 - `PATCH /api/v1/societies/:societyId/payments/:paymentId/decision` — approve or reject with an optional note (`payments.verify`).
 
 Approval marks the associated event-flat contribution as paid and generates a receipt reference. Rejection leaves the contribution unpaid. This is a manual verification workflow; no UPI gateway or automatic bank verification is connected. Receipt references are not yet downloadable PDF receipts.
+
+
+## Financial dashboard and contribution ledger
+- `GET /api/v1/societies/:societyId/payments/dashboard` — society-level event contribution totals, outstanding/collected amounts, and pending/approved/rejected payment counts (`ledger.read`).
+- `GET /api/v1/societies/:societyId/contributions/ledger?eventId=<uuid>` — flat-wise contribution status and latest payment/receipt reference; eventId is optional (`ledger.read`).
+- `GET /api/v1/societies/:societyId/my/payments/:paymentId/receipt` — approved receipt details for the submitting user only (`payments.submit`).
+- `GET /api/v1/societies/:societyId/payments/:paymentId/receipt` — approved receipt details for Treasurer/finance reviewer (`payments.verify`).
+
+Receipt endpoint currently returns structured receipt details for display/printing by a client. It does not yet generate a downloadable PDF file. Financial dashboard values are derived from contribution obligations and approved payment state; no accounting export or bank reconciliation is implemented.
