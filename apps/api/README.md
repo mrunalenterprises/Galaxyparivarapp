@@ -54,3 +54,14 @@ All routes require a valid bearer token and the relevant permission assigned to 
 Wing and flat counts are dynamic. Wing/flat creation and updates write audit log records. Deactivation is preferred over deletion to preserve history.
 
 Migration `003_society_management_indexes.sql` adds indexes for wing, flat and household lookups. Apply migrations in numeric order.
+
+
+## Events, pooja and festivals
+Apply `database/migrations/006_event_management.sql` after migration 005.
+
+- `GET /api/v1/societies/:societyId/events` — list events with flat contribution and member participation counts (`events.read`).
+- `GET /api/v1/societies/:societyId/events/:eventId` — event details (`events.read`).
+- `POST /api/v1/societies/:societyId/events` — create a draft pooja, festival, meeting or other event (`events.manage`).
+- `POST /api/v1/societies/:societyId/events/:eventId/publish` — publish a draft and snapshot active flats' per-event contribution obligations and approved active members' participation (`events.manage`).
+
+New events default to all-member participation. Contribution is configured per flat for each event; this module records obligations only and does not mark payments as received. Payment approval and receipts remain in the Treasurer/payment module. Publishing is transactional and writes an audit record.
