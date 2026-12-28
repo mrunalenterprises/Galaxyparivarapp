@@ -228,7 +228,7 @@ class _PaymentDialogState extends State<PaymentDialog>{
   @override void dispose(){reference.dispose();super.dispose();}
   Future<void> submit()async{
     if(method=='upi' && reference.text.trim().isEmpty){setState(()=>errorText='UPI Transaction Reference भरा.');return;}
-    setState(()=>{busy=true,errorText=null});
+    setState(() { busy = true; errorText = null; });
     try{
       await widget.api.post('/societies/'+widget.societyId+'/contributions/'+widget.contributionId+'/payments',{
         'amount':widget.amount,'paymentMethod':method,'transactionReference':reference.text.trim().isEmpty?null:reference.text.trim(),
