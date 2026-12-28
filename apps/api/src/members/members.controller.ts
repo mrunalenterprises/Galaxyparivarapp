@@ -4,6 +4,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionGuard } from '../auth/permission.guard';
 import { RequirePermission } from '../auth/require-permission.decorator';
 import { CreateMemberDto } from './dto/create-member.dto';
+import { UpdateMemberDto } from './dto/update-member.dto';
 import { DecideMembershipDto } from './dto/decide-membership.dto';
 import { MembersService } from './members.service';
 
@@ -36,5 +37,16 @@ export class MembersController {
   @RequirePermission('members.manage')
   decideMembership(@Param('societyId') societyId: string, @Param('membershipId') membershipId: string, @Req() request: AuthRequest, @Body() dto: DecideMembershipDto) {
     return this.members.decideMembership(societyId, membershipId, request.user.sub, dto.status);
+  }
+
+  @Patch('members/:memberId')
+  @RequirePermission('members.manage')
+  updateMember(
+    @Param('societyId') societyId: string,
+    @Param('memberId') memberId: string,
+    @Req() request: AuthRequest,
+    @Body() dto: UpdateMemberDto,
+  ) {
+    return this.members.updateMember(societyId, memberId, request.user.sub, dto);
   }
 }
