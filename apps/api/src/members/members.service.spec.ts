@@ -61,7 +61,7 @@ describe('MembersService profile updates', () => {
     expect(client.query).toHaveBeenCalledWith('ROLLBACK');
     expect(client.release).toHaveBeenCalled();
   });
-\n
+
   it('creates a pending membership for an existing member in the same society', async () => {
     client.query
       .mockResolvedValueOnce({ rows: [] })
@@ -123,4 +123,5 @@ describe('MembersService profile updates', () => {
 
     expect(client.query).toHaveBeenCalledWith('ROLLBACK');
   });
-\n});\n
+
+});
