@@ -67,6 +67,55 @@ describe('PaymentsService', () => {
     expect(client.query).toHaveBeenLastCalledWith('COMMIT');
   });
 
+  it('returns financial dashboard totals from society-scoped contributions and payments', async () => {
+    pool.query
+      .mockResolvedValueOnce({ rows: [{
+        pendingContributions: 3, paidContributions: 7,
+        outstandingAmount: '1500.00', collectedAmount: '3500.00',
+        eventCount: 2, contributingFlatCount: 7,
+      }] })
+      .mockResolvedValueOnce({ rows: [{
+        pendingPayments: 1, approvedPayments: 7, rejectedPayments: 0,
+      }] });
+
+    const result = await service.dashboard('society-1');
+
+    expect(result).toMatchObject({
+      pendingContributions: 3, paidContributions: 7,
+      outstandingAmount: '1500.00', collectedAmount: '3500.00',
+      pendingPayments: 1, approvedPayments: 7,
+    });
+    expect(pool.query).toHaveBeenNthCalledWith(1, expect.stringContaining('WHERE e.society_id = $1'), ['society-1']);
+  });
+
+  it('returns event-wise flat ledger rows', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [{ eventTitle: 'Ganesh Pooja', flatNumber: 'A-101', amountDue: '500' }] });
+
+    const result = await service.ledger('society-1', 'event-1');
+
+    expect(result).toHaveLength(1);
+    expect(pool.query).toHaveBeenCalledWith(expect.stringContaining('LEFT JOIN LATERAL'), ['society-1', 'event-1']);
+  });
+
+  it('allows a member to retrieve only their own approved receipt', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [{ receiptNumber: 'GP-20270101-ABCDEF12', amount: '500' }] });
+
+    const result = await service.receipt('society-1', 'payment-1', 'member-1');
+
+    expect(result.receiptNumber).toBe('GP-20270101-ABCDEF12');
+    expect(pool.query).toHaveBeenCalledWith(
+      expect.stringContaining('p.submitted_by_user_id = $4'),
+      ['payment-1', 'society-1', false, 'member-1'],
+    );
+  });
+
+  it('rejects a receipt request by a different member', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [] });
+
+    await expect(service.receipt('society-1', 'payment-1', 'other-member'))
+      .rejects.toBeInstanceOf(NotFoundException);
+  });
+
   it('rejects a payment outside the society', async () => {
     client.query
       .mockResolvedValueOnce({ rows: [] })
