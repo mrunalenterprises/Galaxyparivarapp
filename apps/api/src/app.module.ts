@@ -7,6 +7,7 @@ import { SocietyModule } from './society/society.module';
 import { MembersModule } from './members/members.module';
 import { EventsModule } from './events/events.module';
 import { PaymentsModule } from './payments/payments.module';
+import { CommunityModule } from './community/community.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { PaymentsModule } from './payments/payments.module';
     MembersModule,
     EventsModule,
     PaymentsModule,
+    CommunityModule,
   ],
 })
 export class AppModule {}
