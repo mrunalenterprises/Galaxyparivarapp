@@ -33,7 +33,8 @@ Set `NEXT_PUBLIC_API_BASE_URL` to the API origin plus `/api/v1`.
 
 - Initial operational foundation, not a production-ready release.
 - Editing or retracting published announcements and gallery media upload are not yet included.
-- Announcement publishing currently creates in-app notifications; push, SMS and WhatsApp delivery are not configured.
+- Notification policy: use in-app notifications and push notifications only. SMS and WhatsApp notifications are intentionally excluded to avoid messaging charges.
+- Announcement publishing currently creates in-app notifications. Push delivery is the next notification integration; no SMS or WhatsApp provider will be added.
 - Access token is held in component memory; reloading signs the user out. Production should move authentication to secure HttpOnly cookies with CSRF protection.
 - API permissions are enforced server-side.
 - No deployment or production database changes are performed by this work.
