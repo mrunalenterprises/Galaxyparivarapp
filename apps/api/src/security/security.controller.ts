@@ -122,4 +122,55 @@ export class SecurityController {
   checkOut(@Param('societyId') societyId:string,@Param('visitorId') visitorId:string,@Req() req:AuthRequest) {
     return this.security.checkOut(societyId,visitorId,req.user.sub);
   }
+
+  @Get('shifts/my')
+  @RequirePermission('security.shifts.read')
+  myShifts(@Param('societyId') societyId:string,@Req() req:AuthRequest) {
+    return this.security.myShifts(societyId,req.user.sub);
+  }
+
+  @Get('shifts')
+  @RequirePermission('security.shifts.read')
+  shifts(@Param('societyId') societyId:string) {
+    return this.security.listShifts(societyId);
+  }
+
+  @Post('shifts')
+  @RequirePermission('security.shifts.manage')
+  createShift(@Param('societyId') societyId:string,@Req() req:AuthRequest,@Body() dto:{guardUserId:string;shiftStart:string;shiftEnd:string}) {
+    if(!dto.guardUserId||!dto.shiftStart||!dto.shiftEnd) throw new BadRequestException('Guard and shift start/end are required');
+    return this.security.createShift(societyId,req.user.sub,dto);
+  }
+
+  @Post('shifts/:shiftId/check-in')
+  @RequirePermission('security.attendance.manage')
+  dutyCheckIn(@Param('societyId') societyId:string,@Param('shiftId') shiftId:string,@Req() req:AuthRequest,@Body() dto:{note?:string}) {
+    return this.security.dutyAction(societyId,shiftId,req.user.sub,'check-in',dto?.note);
+  }
+
+  @Post('shifts/:shiftId/check-out')
+  @RequirePermission('security.attendance.manage')
+  dutyCheckOut(@Param('societyId') societyId:string,@Param('shiftId') shiftId:string,@Req() req:AuthRequest,@Body() dto:{note?:string}) {
+    return this.security.dutyAction(societyId,shiftId,req.user.sub,'check-out',dto?.note);
+  }
+
+  @Get('handovers/my')
+  @RequirePermission('security.handover.manage')
+  handovers(@Param('societyId') societyId:string,@Req() req:AuthRequest) {
+    return this.security.handovers(societyId,req.user.sub);
+  }
+
+  @Post('shifts/:shiftId/handovers')
+  @RequirePermission('security.handover.manage')
+  createHandover(@Param('societyId') societyId:string,@Param('shiftId') shiftId:string,@Req() req:AuthRequest,@Body() dto:{toGuardUserId:string;note:string}) {
+    if(!dto.toGuardUserId||!dto.note?.trim()) throw new BadRequestException('Receiving guard and handover note are required');
+    return this.security.createHandover(societyId,shiftId,req.user.sub,dto);
+  }
+
+  @Post('handovers/:handoverId/acknowledge')
+  @RequirePermission('security.handover.manage')
+  acknowledgeHandover(@Param('societyId') societyId:string,@Param('handoverId') handoverId:string,@Req() req:AuthRequest) {
+    return this.security.acknowledgeHandover(societyId,handoverId,req.user.sub);
+  }
+
 }
