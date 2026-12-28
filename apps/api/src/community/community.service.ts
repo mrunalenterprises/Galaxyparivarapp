@@ -39,6 +39,9 @@ export class CommunityService {
   await this.push.sendToUser(societyId,owner.rows[0].submitted_by_user_id,'तक्रार / सूचनेची स्थिती बदलली',dto.response?.trim()||'आपल्या feedback ची स्थिती '+dto.status+' झाली आहे.','society_feedback',id);
   return r.rows[0];
  }
+ async registerPushDevice(societyId:string,userId:string,dto:{token:string;platform:'android'|'ios'}){
+  return this.push.register(societyId,userId,dto.token,dto.platform);
+ }
  async notifications(societyId:string,userId:string){
   const r=await this.pool.query(`SELECT id,title,message,notification_type AS "type",entity_type AS "entityType",entity_id AS "entityId",read_at AS "readAt",created_at AS "createdAt" FROM user_notifications WHERE society_id=$1 AND user_id=$2 ORDER BY created_at DESC LIMIT 100`,[societyId,userId]);return r.rows;
  }
