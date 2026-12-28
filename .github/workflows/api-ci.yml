@@ -2,18 +2,16 @@ name: API CI
 
 on:
   push:
-    paths:
-      - "apps/api/**"
-      - "database/migrations/**"
-      - ".github/workflows/api-ci.yml"
+    branches: [main, 'feature/**']
   pull_request:
-    paths:
-      - "apps/api/**"
-      - "database/migrations/**"
-      - ".github/workflows/api-ci.yml"
+    branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
-  build:
+  api:
+    name: NestJS build and tests
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -21,7 +19,7 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Setup Node.js
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -29,3 +27,5 @@ jobs:
         run: npm install
       - name: Build API
         run: npm run build
+      - name: Run tests
+        run: npm test -- --passWithNoTests --runInBand
