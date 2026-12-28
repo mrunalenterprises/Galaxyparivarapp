@@ -11,10 +11,12 @@ class PushNotificationService {
   static final PushNotificationService instance = PushNotificationService._();
 
   StreamSubscription<String>? _tokenSubscription;
+  StreamSubscription<RemoteMessage>? _openedSubscription;
   bool _initialized = false;
 
   Future<void> start({
     required Future<void> Function(String token, String platform) registerToken,
+    void Function(String entityType, String entityId)? onNotificationTap,
   }) async {
     try {
       if (!_initialized) {
@@ -33,6 +35,19 @@ class PushNotificationService {
       final token = await messaging.getToken();
       if (token != null && token.isNotEmpty) {
         await registerToken(token, Platform.isIOS ? 'ios' : 'android');
+      }
+
+      await _openedSubscription?.cancel();
+      _openedSubscription = FirebaseMessaging.onMessageOpenedApp.listen((message) {
+        final type=message.data['entityType']?.toString()??'';
+        final id=message.data['entityId']?.toString()??'';
+        if(type.isNotEmpty&&id.isNotEmpty) onNotificationTap?.call(type,id);
+      });
+      final initial=await messaging.getInitialMessage();
+      if(initial!=null) {
+        final type=initial.data['entityType']?.toString()??'';
+        final id=initial.data['entityId']?.toString()??'';
+        if(type.isNotEmpty&&id.isNotEmpty) onNotificationTap?.call(type,id);
       }
 
       await _tokenSubscription?.cancel();
@@ -63,6 +78,8 @@ class PushNotificationService {
       }
     }
     await _tokenSubscription?.cancel();
+    await _openedSubscription?.cancel();
     _tokenSubscription = null;
+    _openedSubscription = null;
   }
 }
