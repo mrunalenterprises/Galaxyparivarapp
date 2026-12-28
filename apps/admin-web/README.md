@@ -22,6 +22,7 @@ Open http://localhost:3000. Sign in with a registered mobile number and password
 - Events list with publish action, wings list and committee feedback queue
 - Create Wing and Flat forms, member registration form, and event / pooja creation form
 - Feedback status actions (in progress, resolved, rejected)
+- Publish society notices with normal / important / urgent priority; published notices create in-app notifications
 - Responsive login and navigation
 
 ## API configuration
@@ -31,7 +32,8 @@ Set `NEXT_PUBLIC_API_BASE_URL` to the API origin plus `/api/v1`.
 ## Current limitations
 
 - Initial operational foundation, not a production-ready release.
-- Announcement management and gallery upload are not yet included.
+- Editing or retracting published announcements and gallery media upload are not yet included.
+- Announcement publishing currently creates in-app notifications; push, SMS and WhatsApp delivery are not configured.
 - Access token is held in component memory; reloading signs the user out. Production should move authentication to secure HttpOnly cookies with CSRF protection.
 - API permissions are enforced server-side.
 - No deployment or production database changes are performed by this work.
