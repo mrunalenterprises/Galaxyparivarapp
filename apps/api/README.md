@@ -119,7 +119,7 @@ The member mobile app uses this endpoint so members do not need Treasurer-level 
 
 - The API stores Android/iOS FCM device tokens in `user_push_devices` using migration `010_push_notification_devices.sql`.
 - Authenticated devices register with `POST /api/v1/societies/:societyId/push-devices` and body `{"token":"<FCM registration token>","platform":"android"}`.
-- Published announcements send a push to registered devices in the society; feedback status updates send a push to the submitting user. Existing in-app notifications remain the source of truth.
+- Published announcements and events send a push to registered devices in the society; feedback status and Treasurer payment decisions send a push to the relevant member. Matching in-app notifications remain the source of truth.
 - Configure `FIREBASE_SERVICE_ACCOUNT_JSON` with the Firebase service-account JSON as a secret environment variable to enable delivery. Never commit the real credential.
 - Without the credential, API and in-app notifications continue to work; push delivery stays disabled.
 - Firebase Cloud Messaging is the push transport. SMS and WhatsApp providers are intentionally not used. The Flutter client still needs Firebase app configuration and runtime token registration before device push delivery is end-to-end enabled.
