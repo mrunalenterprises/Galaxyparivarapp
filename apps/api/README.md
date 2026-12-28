@@ -107,3 +107,9 @@ Apply `database/migrations/009_member_account_linking.sql` after migration 008. 
 - GET /api/v1/societies/:societyId/dashboard/member — personal inbox summary with unread notifications, published notice count and the signed-in user's complaint/suggestion status totals (notifications.read).
 
 Dashboard totals use society-scoped queries and independent aggregates to avoid multiplying financial totals across joined tables. The member's linked profile and active household memberships are available from the dedicated personal profile endpoint.
+
+
+## Member contributions
+- `GET /api/v1/societies/:societyId/my/contributions` — returns event-wise contribution obligations for active flats linked to the signed-in member account, including that user's latest payment status (`payments.submit`).
+
+The member mobile app uses this endpoint so members do not need Treasurer-level access to the full society ledger. Payment submission remains a manual declaration and requires Treasurer approval; approved receipt details are available to the submitting user through the existing receipt endpoint.
