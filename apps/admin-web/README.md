@@ -19,7 +19,9 @@ Open http://localhost:3000. Sign in with a registered mobile number and password
 - Admin dashboard metrics (property, members, events, finance and community)
 - Member list and pending membership approval/rejection
 - Pending payment approval/rejection for Treasurer
-- Events list, wings list and committee feedback queue
+- Events list with publish action, wings list and committee feedback queue
+- Create Wing and Flat forms, member registration form, and event / pooja creation form
+- Feedback status actions (in progress, resolved, rejected)
 - Responsive login and navigation
 
 ## API configuration
@@ -29,7 +31,7 @@ Set `NEXT_PUBLIC_API_BASE_URL` to the API origin plus `/api/v1`.
 ## Current limitations
 
 - Initial operational foundation, not a production-ready release.
-- Member creation, wing/flat creation, event creation/publishing and announcement management forms are not yet included.
+- Announcement management and gallery upload are not yet included.
 - Access token is held in component memory; reloading signs the user out. Production should move authentication to secure HttpOnly cookies with CSRF protection.
 - API permissions are enforced server-side.
 - No deployment or production database changes are performed by this work.
