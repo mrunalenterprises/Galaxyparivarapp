@@ -17,7 +17,8 @@ Society management platform for the Galaxy Parivar community.
 4. Festivals, events and flat-wise contributions
 5. Payments, receipts, income/expense ledger and reports
 6. Announcements, notifications, complaints, suggestions and gallery
-7. Audit history for important administrative actions
+7. Security visitor register, approvals and gate check-in / check-out
+8. Audit history for important administrative actions
 
 ## Repository layout
 - `apps/api` — active NestJS API, JWT authentication, society and member endpoints
