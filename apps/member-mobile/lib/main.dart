@@ -34,7 +34,10 @@ class ApiClient {
     final token = data['accessToken']?.toString();
     if (token == null || token.isEmpty) throw const FormatException('Login response did not contain accessToken');
     await storage.write(key: 'accessToken', value: token);
-    return Map<String,dynamic>.from(data['user'] as Map? ?? {});
+    final user = Map<String,dynamic>.from(data['user'] as Map? ?? {});
+    final roles = (user['roles'] as List? ?? []).map((e)=>e.toString()).toList();
+    await storage.write(key:'userRoles', value:roles.join(','));
+    return user;
   }
   Future<dynamic> get(String path) async => (await dio.get(path)).data;
   Future<dynamic> post(String path, Map<String,dynamic> body) async => (await dio.post(path, data: body)).data;
@@ -76,20 +79,28 @@ class _SessionGateState extends State<SessionGate> {
         registerToken: (fcmToken, platform) => api.registerPushDevice(societyId, fcmToken, platform),
       );
     }
+    final roles = await storage.read(key:'userRoles') ?? '';
     if (!mounted) return;
     setState(() { token=t; checking=false; });
+    if (roles.split(',').contains('security_guard')) { /* gate shell selected below */ }
   }
   @override Widget build(BuildContext context) {
     if (checking) return const Scaffold(body: Center(child:CircularProgressIndicator()));
     return token == null || token!.isEmpty
       ? LoginScreen(api:api,onLogin:() => setState(() => token='active'))
-      : MemberShell(api:api,onLogout:() async {
+      : FutureBuilder<String?>(future:storage.read(key:'userRoles'),builder:(context,r){
+        final roles=(r.data??'').split(',');
+        if(r.connectionState!=ConnectionState.done)return const Scaffold(body:Center(child:CircularProgressIndicator()));
+        if(roles.contains('security_guard'))return GateGuardShell(api:api,onLogout:() async {await PushNotificationService.instance.stop();await api.logout();await storage.delete(key:'userRoles');await storage.delete(key:'societyId');if(mounted)setState(()=>token=null);});
+        return MemberShell(api:api,onLogout:() async {
         final societyId = await api.storage.read(key:'societyId');
         await PushNotificationService.instance.stop(
           unregisterToken: societyId == null ? null : (fcmToken) => api.unregisterPushDevice(societyId, fcmToken),
         );
         await api.logout();
+        await api.storage.delete(key:'userRoles'); await api.storage.delete(key:'societyId');
         if (mounted) setState(() => token=null);
+      });
       });
   }
 }
@@ -125,6 +136,53 @@ class _LoginScreenState extends State<LoginScreen> {
     const SizedBox(height:22),FilledButton(onPressed:busy?null:submit,style:FilledButton.styleFrom(padding:const EdgeInsets.symmetric(vertical:16)),child:busy?const SizedBox(height:20,width:20,child:CircularProgressIndicator(strokeWidth:2)):const Text('Login')),
     const SizedBox(height:18),const Text('सध्या मोबाईल नंबर + पासवर्ड Login उपलब्ध आहे. OTP साठी backend support पुढील टप्प्यात जोडला जाईल.',textAlign:TextAlign.center,style:TextStyle(fontSize:12,color:Colors.black54)),
   ]))))));
+}
+
+class GateGuardShell extends StatefulWidget {
+  const GateGuardShell({super.key,required this.api,required this.onLogout});
+  final ApiClient api; final VoidCallback onLogout;
+  @override State<GateGuardShell> createState()=>_GateGuardShellState();
+}
+class _GateGuardShellState extends State<GateGuardShell> {
+  String? societyId; bool loading=true; String? error;
+  @override void initState(){super.initState();_loadSociety();}
+  Future<void> _loadSociety() async {final id=await widget.api.storage.read(key:'societyId');if(!mounted)return;setState(()=>{societyId=id,loading=false});}
+  @override Widget build(BuildContext context)=>Scaffold(
+    appBar:AppBar(title:const Text('Gate Security'),actions:[IconButton(onPressed:widget.onLogout,icon:const Icon(Icons.logout),tooltip:'Logout')]),
+    body:loading?const Center(child:CircularProgressIndicator()):societyId==null?const Center(child:Text('Society ID उपलब्ध नाही')):GateVisitorPage(api:widget.api,societyId:societyId!),
+  );
+}
+
+class GateVisitorPage extends StatefulWidget {
+  const GateVisitorPage({super.key,required this.api,required this.societyId});
+  final ApiClient api; final String societyId;
+  @override State<GateVisitorPage> createState()=>_GateVisitorPageState();
+}
+class _GateVisitorPageState extends State<GateVisitorPage> {
+  bool loading=true,busy=false; String filter='pending',error=''; List<dynamic> rows=[];
+  @override void initState(){super.initState();load();}
+  Future<void> load() async {setState(()=>loading=true);try{final d=await widget.api.get('/societies/'+widget.societyId+'/security/visitors?status='+filter);if(mounted)setState(()=>rows=d is List?d:[]);}catch(e){if(mounted)setState(()=>error=widget.api.error(e));}finally{if(mounted)setState(()=>loading=false);}}
+  Future<void> act(String id,String action) async {setState(()=>busy=true);try{await widget.api.post('/societies/'+widget.societyId+'/security/visitors/'+id+'/'+action,{});await load();}catch(e){setState(()=>error=widget.api.error(e));}finally{if(mounted)setState(()=>busy=false);}}
+  @override Widget build(BuildContext context)=>Column(children:[
+    Padding(padding:const EdgeInsets.all(12),child:Row(children:[
+      Expanded(child:DropdownButtonFormField<String>(value:filter,decoration:const InputDecoration(labelText:'Visitor Status',border:OutlineInputBorder()),items:const [DropdownMenuItem(value:'pending',child:Text('Pending')),DropdownMenuItem(value:'approved',child:Text('Approved')),DropdownMenuItem(value:'checked_in',child:Text('Inside Society')),DropdownMenuItem(value:'checked_out',child:Text('Checked Out')),DropdownMenuItem(value:'denied',child:Text('Denied'))],onChanged:(v){if(v!=null)setState(()=>filter=v);load();})),
+      const SizedBox(width:10),IconButton(onPressed:loading?null:load,icon:const Icon(Icons.refresh),tooltip:'Refresh'),
+    ])),
+    if(error.isNotEmpty)Padding(padding:const EdgeInsets.all(8),child:Text(error,style:const TextStyle(color:Colors.red))),
+    Expanded(child:loading?const Center(child:CircularProgressIndicator()):rows.isEmpty?const EmptyState(message:'या स्थितीत Visitor उपलब्ध नाहीत.'):ListView.builder(padding:const EdgeInsets.all(12),itemCount:rows.length,itemBuilder:(context,i){
+      final v=Map<String,dynamic>.from(rows[i] as Map);final id=v['id'].toString();final status=v['status'].toString();
+      return Card(margin:const EdgeInsets.only(bottom:10),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(v['visitorName']?.toString()??'Visitor',style:const TextStyle(fontSize:17,fontWeight:FontWeight.bold)),
+        const SizedBox(height:5),Text('Flat '+(v['wingCode']?.toString()??'')+'-'+(v['flatNumber']?.toString()??'')),
+        Text(v['visitorType']?.toString().toUpperCase()??'GUEST'),Text(v['purpose']?.toString()??''),
+        if(v['mobileNumber']!=null)Text('Mobile: '+v['mobileNumber'].toString()),
+        const SizedBox(height:8),Row(children:[Chip(label:Text(status.toUpperCase())),const Spacer(),
+          if(status=='approved')FilledButton.icon(onPressed:busy?null:()=>act(id,'check-in'),icon:const Icon(Icons.login),label:const Text('Check In')),
+          if(status=='checked_in')FilledButton.icon(onPressed:busy?null:()=>act(id,'check-out'),icon:const Icon(Icons.logout),label:const Text('Check Out')),
+        ]),
+      ])));
+    })),
+  ]);
 }
 
 class MemberShell extends StatefulWidget {
