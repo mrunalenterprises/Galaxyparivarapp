@@ -79,7 +79,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override void dispose(){mobile.dispose();password.dispose();society.dispose();super.dispose();}
   Future<void> submit() async {
     if(mobile.text.trim().isEmpty || password.text.isEmpty || society.text.trim().isEmpty){setState(()=>errorText='मोबाईल नंबर, पासवर्ड आणि Society ID भरा.');return;}
-    setState(()=>{busy=true,errorText=null});
+    setState(() { busy = true; errorText = null; });
     try { await widget.api.login(mobile.text,password.text); await widget.api.storage.write(key:'societyId',value:society.text.trim()); widget.onLogin(); }
     catch(e){setState(()=>errorText=widget.api.error(e));}
     finally{if(mounted)setState(()=>busy=false);}
