@@ -300,6 +300,74 @@ export class SecurityService {
     return {events:events.rows,alerts,summary:{events:events.rowCount||0,repeatedMobileGroups:repeated.rowCount||0,repeatedDenialFlats:denied.rowCount||0,rejectedQrAttempts:qrRejected}};
   }
 
+
+  async myShifts(societyId:string,userId:string) {
+    const q=await this.pool.query(
+      'SELECT sh.id,sh.shift_start AS "shiftStart",sh.shift_end AS "shiftEnd",sh.status,a.check_in_at AS "checkInAt",a.check_out_at AS "checkOutAt" FROM security_guard_shifts sh LEFT JOIN security_guard_attendance a ON a.shift_id=sh.id WHERE sh.society_id=$1 AND sh.guard_user_id=$2 AND sh.shift_start>=NOW()-INTERVAL \'2 days\' ORDER BY sh.shift_start LIMIT 30',[societyId,userId]);
+    return q.rows;
+  }
+
+  async listShifts(societyId:string) {
+    const q=await this.pool.query(
+      'SELECT sh.id,sh.guard_user_id AS "guardUserId",u.full_name AS "guardName",u.mobile_number AS "guardMobile",sh.shift_start AS "shiftStart",sh.shift_end AS "shiftEnd",sh.status,a.check_in_at AS "checkInAt",a.check_out_at AS "checkOutAt" FROM security_guard_shifts sh JOIN users u ON u.id=sh.guard_user_id LEFT JOIN security_guard_attendance a ON a.shift_id=sh.id WHERE sh.society_id=$1 ORDER BY sh.shift_start DESC LIMIT 300',[societyId]);
+    return q.rows;
+  }
+
+  async createShift(societyId:string,actorUserId:string,dto:{guardUserId:string;shiftStart:string;shiftEnd:string}) {
+    if(new Date(dto.shiftEnd)<=new Date(dto.shiftStart)) throw new ConflictException('Shift end must be after shift start');
+    const guard=await this.pool.query("SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=$1 AND ur.society_id=$2 AND r.code='security_guard' LIMIT 1",[dto.guardUserId,societyId]);
+    if(!guard.rows[0]) throw new NotFoundException('Security guard account not found in this society');
+    const q=await this.pool.query('INSERT INTO security_guard_shifts(society_id,guard_user_id,shift_start,shift_end,created_by_user_id) VALUES($1,$2,$3,$4,$5) RETURNING id,guard_user_id AS "guardUserId",shift_start AS "shiftStart",shift_end AS "shiftEnd",status',[societyId,dto.guardUserId,dto.shiftStart,dto.shiftEnd,actorUserId]);
+    await this.audit(societyId,actorUserId,'guard.shift_created',q.rows[0].id,{guardUserId:dto.guardUserId});
+    return q.rows[0];
+  }
+
+  async dutyAction(societyId:string,shiftId:string,userId:string,action:'check-in'|'check-out',note?:string) {
+    const client=await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const sh=await client.query('SELECT id,status FROM security_guard_shifts WHERE id=$1 AND society_id=$2 AND guard_user_id=$3 FOR UPDATE',[shiftId,societyId,userId]);
+      if(!sh.rows[0]) throw new NotFoundException('Your assigned shift was not found');
+      if(action==='check-in') {
+        if(sh.rows[0].status!=='scheduled') throw new ConflictException('This shift is not available for check-in');
+        await client.query('INSERT INTO security_guard_attendance(shift_id,guard_user_id,check_in_note) VALUES($1,$2,$3)',[shiftId,userId,note?.trim()||null]);
+        await client.query("UPDATE security_guard_shifts SET status='active',updated_at=NOW() WHERE id=$1",[shiftId]);
+      } else {
+        const q=await client.query('UPDATE security_guard_attendance SET check_out_at=NOW(),check_out_note=$3 WHERE shift_id=$1 AND guard_user_id=$2 AND check_out_at IS NULL AND check_in_at IS NOT NULL RETURNING id',[shiftId,userId,note?.trim()||null]);
+        if(!q.rows[0]) throw new ConflictException('Duty is not checked in or has already ended');
+        await client.query("UPDATE security_guard_shifts SET status='completed',updated_at=NOW() WHERE id=$1",[shiftId]);
+      }
+      await client.query('COMMIT');
+      await this.audit(societyId,userId,'guard.duty_'+action,shiftId,{note:note?.trim()||null});
+      return {shiftId,status:action==='check-in'?'active':'completed'};
+    } catch(error) { await client.query('ROLLBACK'); throw error; }
+    finally { client.release(); }
+  }
+
+  async handovers(societyId:string,userId:string) {
+    const q=await this.pool.query('SELECT h.id,h.shift_id AS "shiftId",h.from_guard_user_id AS "fromGuardUserId",fu.full_name AS "fromGuardName",h.to_guard_user_id AS "toGuardUserId",tu.full_name AS "toGuardName",h.note,h.created_at AS "createdAt",h.acknowledged_at AS "acknowledgedAt" FROM security_guard_handovers h JOIN users fu ON fu.id=h.from_guard_user_id JOIN users tu ON tu.id=h.to_guard_user_id WHERE h.society_id=$1 AND (h.from_guard_user_id=$2 OR h.to_guard_user_id=$2) ORDER BY h.created_at DESC LIMIT 100',[societyId,userId]);
+    return q.rows;
+  }
+
+  async createHandover(societyId:string,shiftId:string,userId:string,dto:{toGuardUserId:string;note:string}) {
+    const sh=await this.pool.query('SELECT id FROM security_guard_shifts WHERE id=$1 AND society_id=$2 AND guard_user_id=$3',[shiftId,societyId,userId]);
+    if(!sh.rows[0]) throw new NotFoundException('Assigned shift not found');
+    const recipient=await this.pool.query("SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=$1 AND ur.society_id=$2 AND r.code='security_guard'",[dto.toGuardUserId,societyId]);
+    if(!recipient.rows[0]) throw new NotFoundException('Receiving security guard not found');
+    const q=await this.pool.query('INSERT INTO security_guard_handovers(society_id,shift_id,from_guard_user_id,to_guard_user_id,note) VALUES($1,$2,$3,$4,$5) RETURNING id,shift_id AS "shiftId",to_guard_user_id AS "toGuardUserId",note,created_at AS "createdAt"',[societyId,shiftId,userId,dto.toGuardUserId,dto.note.trim()]);
+    await this.audit(societyId,userId,'guard.handover_created',shiftId,{handoverId:q.rows[0].id});
+    await this.pool.query("INSERT INTO user_notifications(society_id,user_id,title,message,notification_type,entity_type,entity_id) VALUES($1,$2,'Gate duty handover','तुमच्यासाठी नवीन Gate Duty handover note आहे.','guard_handover','security_guard_handover',$3)",[societyId,dto.toGuardUserId,q.rows[0].id]);
+    await this.push.sendToUser(societyId,dto.toGuardUserId,'Gate duty handover','तुमच्यासाठी नवीन Gate Duty handover note आहे.','security_guard_handover',q.rows[0].id);
+    return q.rows[0];
+  }
+
+  async acknowledgeHandover(societyId:string,handoverId:string,userId:string) {
+    const q=await this.pool.query('UPDATE security_guard_handovers SET acknowledged_at=NOW() WHERE id=$1 AND society_id=$2 AND to_guard_user_id=$3 AND acknowledged_at IS NULL RETURNING id,acknowledged_at AS "acknowledgedAt"',[handoverId,societyId,userId]);
+    if(!q.rows[0]) throw new ConflictException('Handover not found, already acknowledged, or not assigned to you');
+    await this.audit(societyId,userId,'guard.handover_acknowledged',handoverId,{});
+    return q.rows[0];
+  }
+
   private async audit(societyId:string,actorUserId:string,action:string,visitorId:string,details:Record<string,unknown>) {
     await this.pool.query(
       `INSERT INTO audit_logs(society_id,actor_user_id,action,entity_type,entity_id,details)
