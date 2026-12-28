@@ -36,7 +36,7 @@ class ApiClient {
     return Map<String,dynamic>.from(data['user'] as Map? ?? {});
   }
   Future<dynamic> get(String path) async => (await dio.get(path)).data;\n  Future<dynamic> post(String path, Map<String,dynamic> body) async => (await dio.post(path, data: body)).data;
-  Future<void> logout() => storage.delete(key: 'accessToken');
+  Future<dynamic> patch(String path, Map<String,dynamic> body) async => (await dio.patch(path, data: body)).data;\n  Future<void> logout() => storage.delete(key: 'accessToken');
   String error(Object e) {
     if (e is DioException) {
       final body = e.response?.data;
@@ -107,7 +107,7 @@ class _MemberShellState extends State<MemberShell>{
   @override Widget build(BuildContext context)=>FutureBuilder<String?>(future:society,builder:(context,s){
     if(s.connectionState!=ConnectionState.done)return const Scaffold(body:Center(child:CircularProgressIndicator()));
     final id=s.data??''; if(id.isEmpty)return const Scaffold(body:Center(child:Text('Society ID उपलब्ध नाही. पुन्हा Login करा.')));
-    final pages=[DashboardPage(api:widget.api,societyId:id),EventsPage(api:widget.api,societyId:id),ContributionsPage(api:widget.api,societyId:id),NoticesPage(api:widget.api,societyId:id),ProfilePage(api:widget.api,societyId:id)];
+    final pages=[DashboardPage(api:widget.api,societyId:id),EventsPage(api:widget.api,societyId:id),ContributionsPage(api:widget.api,societyId:id),CommunityPage(api:widget.api,societyId:id),ProfilePage(api:widget.api,societyId:id)];
     return Scaffold(appBar:AppBar(title:const Text('Galaxy Parivar',style:TextStyle(fontWeight:FontWeight.w700)),actions:[IconButton(tooltip:'Logout',onPressed:widget.onLogout,icon:const Icon(Icons.logout))]),
       body:IndexedStack(index:index,children:pages),
       bottomNavigationBar:NavigationBar(selectedIndex:index,onDestinationSelected:(v)=>setState(()=>index=v),destinations:const[
@@ -268,6 +268,102 @@ Future<void> showReceipt(BuildContext context,ApiClient api,String societyId,Str
       Text('Approved by: '+(data['approvedBy']?.toString()??'-')),
     ]),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Close'))]));
   }catch(e){if(context.mounted){Navigator.pop(context);ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(api.error(e))));}}
+}
+
+
+class CommunityPage extends StatelessWidget {
+  const CommunityPage({super.key,required this.api,required this.societyId});
+  final ApiClient api; final String societyId;
+  @override Widget build(BuildContext context)=>DefaultTabController(length:4,child:Column(children:[
+    Material(color:Colors.white,child:TabBar(isScrollable:true,tabs:const[
+      Tab(text:'सूचना'),Tab(text:'Notifications'),Tab(text:'तक्रार / सूचना'),Tab(text:'Gallery'),
+    ])),
+    Expanded(child:TabBarView(children:[
+      NoticesPage(api:api,societyId:societyId),
+      NotificationsPage(api:api,societyId:societyId),
+      FeedbackPage(api:api,societyId:societyId),
+      const GalleryPlaceholder(),
+    ])),
+  ]));
+}
+
+class NotificationsPage extends StatelessWidget {
+  const NotificationsPage({super.key,required this.api,required this.societyId});
+  final ApiClient api;final String societyId;
+  @override Widget build(BuildContext context)=>DataPage(title:'माझ्या Notifications',api:api,loader:()=>api.get('/societies/'+societyId+'/notifications'),builder:(d){
+    final rows=d is List?d:<dynamic>[];
+    if(rows.isEmpty)return const EmptyState(message:'नवीन Notifications नाहीत.');
+    return Column(children:rows.map((item){final n=Map<String,dynamic>.from(item as Map);final unread=n['readAt']==null;final id=n['id'].toString();
+      return Card(margin:const EdgeInsets.only(bottom:10),child:ListTile(
+        leading:Icon(unread?Icons.notifications_active_outlined:Icons.notifications_none,color:unread?Theme.of(context).colorScheme.primary:Colors.grey),
+        title:Text(n['title']?.toString()??'Notification',style:TextStyle(fontWeight:unread?FontWeight.bold:FontWeight.normal)),
+        subtitle:Text((n['message']??'').toString()+'\n'+(n['createdAt']??'').toString()),
+        isThreeLine:true,
+        trailing:unread?IconButton(tooltip:'वाचले',icon:const Icon(Icons.done),onPressed:()async{
+          try{await api.patch('/societies/'+societyId+'/notifications/'+id+'/read',{});if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Notification वाचले म्हणून नोंदवले.')));}
+          catch(e){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(api.error(e))));}
+        }):const Icon(Icons.check_circle,color:Colors.green),
+      ));
+    }).toList());
+  });
+}
+
+class FeedbackPage extends StatelessWidget {
+  const FeedbackPage({super.key,required this.api,required this.societyId});
+  final ApiClient api;final String societyId;
+  @override Widget build(BuildContext context)=>DataPage(title:'माझ्या तक्रारी आणि सूचना',api:api,loader:()=>api.get('/societies/'+societyId+'/my/feedback'),builder:(d){
+    final rows=d is List?d:<dynamic>[];
+    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Align(alignment:Alignment.centerRight,child:FilledButton.icon(onPressed:()=>showFeedbackDialog(context,api,societyId),icon:const Icon(Icons.add),label:const Text('नवीन नोंद'))),
+      const SizedBox(height:12),
+      if(rows.isEmpty)const EmptyState(message:'अद्याप तक्रार किंवा सूचना नोंदवलेली नाही.'),
+      ...rows.map((item){final f=Map<String,dynamic>.from(item as Map);final complaint=f['category']=='complaint';
+        return Card(margin:const EdgeInsets.only(bottom:10),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Row(children:[Expanded(child:Text(f['subject']?.toString()??'',style:const TextStyle(fontWeight:FontWeight.bold))),Chip(label:Text(complaint?'तक्रार':'सूचना'))]),
+          Text(f['message']?.toString()??''),const SizedBox(height:8),
+          Text('Status: '+(f['status']??'open').toString(),style:const TextStyle(fontWeight:FontWeight.w600)),
+          if(f['response']!=null && f['response'].toString().isNotEmpty)Padding(padding:const EdgeInsets.only(top:8),child:Text('Committee उत्तर: '+f['response'].toString())),
+          const SizedBox(height:4),Text((f['createdAt']??'').toString(),style:const TextStyle(fontSize:11,color:Colors.black45)),
+        ])));
+      }),
+    ]);
+  });
+}
+
+Future<void> showFeedbackDialog(BuildContext context,ApiClient api,String societyId)async{
+  String category='complaint';final subject=TextEditingController(),message=TextEditingController();bool busy=false;
+  await showDialog(context:context,builder:(dialogContext)=>StatefulBuilder(builder:(context,setDialog)=>AlertDialog(
+    title:const Text('तक्रार / सूचना नोंदवा'),
+    content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+      DropdownButtonFormField<String>(value:category,decoration:const InputDecoration(labelText:'प्रकार'),items:const[
+        DropdownMenuItem(value:'complaint',child:Text('तक्रार')),DropdownMenuItem(value:'suggestion',child:Text('सूचना')),
+      ],onChanged:(v)=>setDialog(()=>category=v??'complaint')),
+      const SizedBox(height:12),TextField(controller:subject,maxLength:160,decoration:const InputDecoration(labelText:'विषय',border:OutlineInputBorder())),
+      const SizedBox(height:12),TextField(controller:message,minLines:3,maxLines:5,decoration:const InputDecoration(labelText:'सविस्तर माहिती',border:OutlineInputBorder())),
+    ])),
+    actions:[
+      TextButton(onPressed:busy?null:()=>Navigator.pop(dialogContext),child:const Text('रद्द करा')),
+      FilledButton(onPressed:busy?null:()async{
+        if(subject.text.trim().length<3||message.text.trim().length<5){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('विषय व माहिती योग्य भरा.')));return;}
+        setDialog(()=>busy=true);
+        try{await api.post('/societies/'+societyId+'/feedback',{'category':category,'subject':subject.text.trim(),'message':message.text.trim()});
+          if(dialogContext.mounted)Navigator.pop(dialogContext);
+          if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('तुमची नोंद यशस्वी झाली.')));
+        }catch(e){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(api.error(e))));setDialog(()=>busy=false);}
+      },child:busy?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)):const Text('Submit')),
+    ],
+  )));
+  subject.dispose();message.dispose();
+}
+
+class GalleryPlaceholder extends StatelessWidget{
+  const GalleryPlaceholder({super.key});
+  @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(24),children:[
+    const SizedBox(height:30),const Icon(Icons.photo_library_outlined,size:64,color:Color(0xFF3157A4)),
+    const SizedBox(height:18),Text('Society Gallery',style:Theme.of(context).textTheme.titleLarge,textAlign:TextAlign.center),
+    const SizedBox(height:8),const Text('कार्यक्रमांचे फोटो आणि व्हिडिओ येथे दिसतील. Gallery साठी सुरक्षित media upload आणि storage backend अजून जोडलेले नाही.',textAlign:TextAlign.center,style:TextStyle(color:Colors.black54)),
+    const SizedBox(height:18),const Center(child:Chip(label:Text('पुढील टप्प्यात उपलब्ध'))),
+  ]);
 }
 
 class DataPage extends StatefulWidget {
