@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'push_notification_service.dart';
 
 const apiBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'http://10.0.2.2:3000/api/v1');
 
@@ -65,7 +66,7 @@ class _SessionGateState extends State<SessionGate> {
     if (checking) return const Scaffold(body: Center(child:CircularProgressIndicator()));
     return token == null || token!.isEmpty
       ? LoginScreen(api:api,onLogin:() => setState(() => token='active'))
-      : MemberShell(api:api,onLogout:() async { await api.logout(); if (mounted) setState(() => token=null); });
+      : MemberShell(api:api,onLogout:() async { await PushNotificationService.instance.stop(); await api.logout(); if (mounted) setState(() => token=null); });
   }
 }
 
@@ -81,7 +82,11 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> submit() async {
     if(mobile.text.trim().isEmpty || password.text.isEmpty || society.text.trim().isEmpty){setState(()=>errorText='मोबाईल नंबर, पासवर्ड आणि Society ID भरा.');return;}
     setState(() { busy = true; errorText = null; });
-    try { await widget.api.login(mobile.text,password.text); await widget.api.storage.write(key:'societyId',value:society.text.trim()); widget.onLogin(); }
+    try { await widget.api.login(mobile.text,password.text); await widget.api.storage.write(key:'societyId',value:society.text.trim());
+      await PushNotificationService.instance.start(
+        registerToken: (token, platform) => widget.api.registerPushDevice(society.text.trim(), token, platform),
+      );
+      widget.onLogin(); }
     catch(e){setState(()=>errorText=widget.api.error(e));}
     finally{if(mounted)setState(()=>busy=false);}
   }
