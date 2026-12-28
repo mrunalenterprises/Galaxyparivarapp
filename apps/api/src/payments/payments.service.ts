@@ -246,6 +246,14 @@ export class PaymentsService {
         [societyId, actorUserId, dto.status === 'approved' ? 'payment.approved' : 'payment.rejected',
           paymentId, JSON.stringify({ contributionId: current.contributionId, reviewNote: dto.reviewNote || null })],
       );
+      await client.query(
+        `INSERT INTO user_notifications(society_id,user_id,title,message,notification_type,entity_type,entity_id)
+         VALUES($1,$2,$3,$4,'payment','contribution_payment',$5)`,
+        [societyId,current.submittedByUserId,
+          dto.status==='approved'?'Payment मंजूर झाले':'Payment नाकारले गेले',
+          dto.reviewNote?.trim() || (dto.status==='approved'?'आपले payment Treasurer ने मंजूर केले आहे.':'आपल्या payment बाबत Treasurer ने निर्णय दिला आहे.'),
+          paymentId],
+      );
       await client.query('COMMIT');
       await this.push.sendToUser(societyId,current.submittedByUserId,
         dto.status==='approved'?'Payment मंजूर झाले':'Payment नाकारले गेले',
