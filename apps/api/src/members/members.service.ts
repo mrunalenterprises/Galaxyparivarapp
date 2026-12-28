@@ -260,10 +260,6 @@ export class MembersService {
              WHERE u.id = $3 AND u.is_active = TRUE
                AND u.mobile_number = m.mobile_number
            )
-           AND NOT EXISTS (
-             SELECT 1 FROM user_roles ur
-             WHERE ur.user_id = $3 AND ur.society_id <> $2
-           )
          RETURNING m.id, m.full_name AS "fullName", m.mobile_number AS "mobileNumber",
                    m.linked_user_id AS "linkedUserId"`,
         [memberId, societyId, userId],
