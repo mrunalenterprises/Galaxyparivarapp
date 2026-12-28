@@ -166,25 +166,44 @@ export class SecurityService {
     return result.rows[0];
   }
 
-  async checkInWithQr(societyId:string,visitorId:string,actorUserId:string,token:string) {
+  async checkInWithQr(societyId:string,visitorId:string,actorUserId:string,token:string,mimeType:string,photoData:Buffer) {
     if(!/^[a-f0-9]{64}$/.test(token)) throw new ConflictException('Invalid visitor QR pass');
+    if(!['image/jpeg','image/png','image/webp'].includes(mimeType)) throw new ConflictException('Unsupported entry photo type');
+    if(!photoData?.length||photoData.length>5*1024*1024) throw new ConflictException('Entry photo is required and must be 5 MB or smaller');
     const tokenHash=createHash('sha256').update(token).digest('hex');
-    const result=await this.pool.query(
-      `WITH valid_pass AS (
-         UPDATE society_visitor_qr_passes p SET redeemed_at=NOW()
-         WHERE p.visitor_id=$1 AND p.society_id=$2 AND p.token_hash=$3
-           AND p.redeemed_at IS NULL AND p.expires_at>NOW()
-           AND EXISTS(SELECT 1 FROM society_visitors v WHERE v.id=p.visitor_id AND v.status='approved')
-         RETURNING p.visitor_id
-       )
-       UPDATE society_visitors v SET status='checked_in',entry_at=NOW(),updated_at=NOW()
-       FROM valid_pass p WHERE v.id=p.visitor_id AND v.society_id=$2 AND v.status='approved'
-       RETURNING v.id,v.visitor_name AS "visitorName",v.status,v.entry_at AS "entryAt"`,
-      [visitorId,societyId,tokenHash],
-    );
-    if(!result.rows[0]) throw new ConflictException('QR pass is invalid, expired, already used, or visitor is not approved');
-    await this.audit(societyId,actorUserId,'visitor.qr_checked_in',visitorId,{});
-    return result.rows[0];
+    const client=await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result=await client.query(
+        `WITH valid_pass AS (
+           UPDATE society_visitor_qr_passes p SET redeemed_at=NOW()
+           WHERE p.visitor_id=$1 AND p.society_id=$2 AND p.token_hash=$3
+             AND p.redeemed_at IS NULL AND p.expires_at>NOW()
+             AND EXISTS(SELECT 1 FROM society_visitors v WHERE v.id=p.visitor_id AND v.status='approved')
+           RETURNING p.visitor_id
+         )
+         UPDATE society_visitors v SET status='checked_in',entry_at=NOW(),updated_at=NOW()
+         FROM valid_pass p WHERE v.id=p.visitor_id AND v.society_id=$2 AND v.status='approved'
+         RETURNING v.id,v.visitor_name AS "visitorName",v.mobile_number AS "mobileNumber",
+           v.purpose,v.visitor_type AS "visitorType",v.vehicle_number AS "vehicleNumber",
+           v.status,v.entry_at AS "entryAt",v.flat_id AS "flatId"`,
+        [visitorId,societyId,tokenHash],
+      );
+      if(!result.rows[0]) throw new ConflictException('QR pass is invalid, expired, already used, or visitor is not approved');
+      await client.query(
+        `INSERT INTO society_visitor_photos(society_id,visitor_id,photo_type,mime_type,photo_data,captured_by_user_id)
+         VALUES($1,$2,'entry',$3,$4,$5)`,
+        [societyId,visitorId,mimeType,photoData,actorUserId],
+      );
+      await client.query('COMMIT');
+      await this.audit(societyId,actorUserId,'visitor.qr_checked_in',visitorId,{entryPhotoBytes:photoData.length});
+      return result.rows[0];
+    } catch(error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   async checkIn(societyId: string, visitorId: string, actorUserId: string) {
