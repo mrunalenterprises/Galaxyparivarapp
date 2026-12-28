@@ -10,7 +10,7 @@ describe('PaymentsService', () => {
   beforeEach(() => {
     client = { query: jest.fn(), release: jest.fn() };
     pool = { connect: jest.fn().mockResolvedValue(client), query: jest.fn() };
-    service = new PaymentsService(pool as unknown as Pool, {} as never);
+    service = new PaymentsService(pool as unknown as Pool, { sendToUser: jest.fn() } as never);
   });
 
   it('submits a payment for the exact pending contribution and writes audit log', async () => {
