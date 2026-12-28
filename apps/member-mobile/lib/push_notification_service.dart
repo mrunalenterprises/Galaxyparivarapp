@@ -51,7 +51,17 @@ class PushNotificationService {
     }
   }
 
-  Future<void> stop() async {
+  Future<void> stop({
+    Future<void> Function(String token)? unregisterToken,
+  }) async {
+    if (unregisterToken != null && _initialized) {
+      try {
+        final token = await FirebaseMessaging.instance.getToken();
+        if (token != null && token.isNotEmpty) await unregisterToken(token);
+      } catch (_) {
+        // Logout must remain available if the API or Firebase is offline.
+      }
+    }
     await _tokenSubscription?.cancel();
     _tokenSubscription = null;
   }
