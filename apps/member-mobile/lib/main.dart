@@ -54,6 +54,14 @@ class ApiClient {
     final r=await dio.get<List<int>>('/societies/'+societyId+'/security/visitors/'+visitorId+'/photos/'+photoType,options:Options(responseType:ResponseType.bytes));
     return r.data??<int>[];
   }
+  Future<Map<String,dynamic>> verifyVisitorQr(String societyId,String visitorId,String token,XFile entryPhoto) async {
+    final form=FormData.fromMap({
+      'token':token,
+      'photo':await MultipartFile.fromFile(entryPhoto.path,filename:entryPhoto.name),
+    });
+    final response=await dio.post('/societies/'+societyId+'/security/visitors/'+visitorId+'/qr-check-in',data:form,options:Options(contentType:'multipart/form-data'));
+    return Map<String,dynamic>.from(response.data as Map);
+  }
   Future<void> uploadVisitorPhoto(String societyId,String visitorId,String photoType,XFile photo) async {
     final form=FormData.fromMap({'photo':await MultipartFile.fromFile(photo.path,filename:photo.name)});
     await dio.post('/societies/'+societyId+'/security/visitors/'+visitorId+'/photos/'+photoType,data:form,options:Options(contentType:'multipart/form-data'));
@@ -217,10 +225,18 @@ class _GateVisitorPageState extends State<GateVisitorPage> {
     try {
       final entryPhoto=await _capturePhoto();
       if(entryPhoto==null)return;
-      await widget.api.uploadVisitorPhoto(widget.societyId,parts[0],'entry',entryPhoto);
-      await widget.api.post('/societies/'+widget.societyId+'/security/visitors/'+parts[0]+'/qr-check-in',{'token':parts[1]});
+      final verified=await widget.api.verifyVisitorQr(widget.societyId,parts[0],parts[1],entryPhoto);
       await load();
-      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('QR Verified — Visitor Check-In पूर्ण.')));
+      if(mounted)showDialog(context:context,builder:(context)=>AlertDialog(
+        title:const Text('Visitor Verified'),
+        content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text('नाव: '+(verified['visitorName']?.toString()??'Visitor')),
+          Text('मोबाईल: '+(verified['mobileNumber']?.toString()??'—')),
+          Text('कारण: '+(verified['purpose']?.toString()??'—')),
+          const SizedBox(height:8),const Chip(avatar:Icon(Icons.verified,color:Colors.green),label:Text('Owner Approved • Entry Recorded')),
+        ]),
+        actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Done'))],
+      ));
     } catch(e) {
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(widget.api.error(e))));
     } finally {if(mounted)setState(()=>busy=false);}
