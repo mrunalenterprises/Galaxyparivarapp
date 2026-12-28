@@ -54,18 +54,22 @@ export class PushNotificationService {
     const messaging = getMessaging();
     for (let i=0;i<tokens.length;i+=500) {
       const batch = tokens.slice(i,i+500);
-      const result = await messaging.sendEachForMulticast({
-        tokens: batch,
-        notification: { title, body },
-        data: { entityType, entityId },
-        android: { priority: 'high', notification: { channelId: 'galaxy_parivar_updates' } },
-      });
-      const invalid: string[] = [];
-      result.responses.forEach((response,index) => {
-        const code = response.error?.code;
-        if (code === 'messaging/registration-token-not-registered' || code === 'messaging/invalid-registration-token') invalid.push(batch[index]);
-      });
-      if (invalid.length) await this.pool.query('DELETE FROM user_push_devices WHERE fcm_token = ANY($1::text[])',[invalid]);
+      try {
+        const result = await messaging.sendEachForMulticast({
+          tokens: batch,
+          notification: { title, body },
+          data: { entityType, entityId },
+          android: { priority: 'high', notification: { channelId: 'galaxy_parivar_updates' } },
+        });
+        const invalid: string[] = [];
+        result.responses.forEach((response,index) => {
+          const code = response.error?.code;
+          if (code === 'messaging/registration-token-not-registered' || code === 'messaging/invalid-registration-token') invalid.push(batch[index]);
+        });
+        if (invalid.length) await this.pool.query('DELETE FROM user_push_devices WHERE fcm_token = ANY($1::text[])',[invalid]);
+      } catch {
+        // Push delivery is best-effort; a provider outage must not fail the API action.
+      }
     }
   }
 }
