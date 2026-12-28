@@ -128,6 +128,13 @@ export class EventsService {
         [eventId, societyId],
       );
       await client.query(
+        `INSERT INTO user_notifications(society_id,user_id,title,message,notification_type,entity_type,entity_id)
+         SELECT DISTINCT $1,ur.user_id,$2,'नवीन कार्यक्रमाची माहिती आणि contribution तपशील App मध्ये पहा.',
+           'event','society_event',$3 FROM user_roles ur WHERE ur.society_id=$1
+         ON CONFLICT DO NOTHING`,
+        [societyId,'नवीन कार्यक्रम: '+event.title,eventId],
+      );
+      await client.query(
         `INSERT INTO audit_logs(society_id, actor_user_id, action, entity_type, entity_id, details)
          VALUES ($1,$2,'event.published','society_event',$3,$4::jsonb)`,
         [societyId, actorUserId, eventId, JSON.stringify({
