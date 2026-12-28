@@ -137,3 +137,14 @@ Authenticated endpoints (all scoped to the society in the URL):
 - `POST /api/v1/societies/:societyId/security/visitors/:visitorId/check-out` — check out a currently checked-in visitor.
 
 Permissions added: `security.visitors.read`, `security.visitors.manage`, `security.visitors.review`. Grant these through the society's RBAC role-permission administration before using the endpoints. Every visitor action is audit logged. No SMS or WhatsApp integration is used.
+
+
+## Flat owner visitor approval
+
+- `POST /api/v1/societies/:societyId/security/visitors` — gate staff registers a visitor; the system creates in-app and best-effort push alerts for active linked owners of the selected flat.
+- `GET /api/v1/societies/:societyId/security/visitors/my/pending-approvals` — authenticated active linked owners see pending requests for their own flats.
+- `POST /api/v1/societies/:societyId/security/visitors/:visitorId/owner-decision` — body `{ "status": "approved" | "denied", "reviewNote": "optional" }`; server verifies active owner membership for that exact flat.
+- Gate check-in is rejected unless status is `approved`; check-out is rejected unless status is `checked_in`.
+- Apply migration `013_flat_owner_visitor_approval.sql` after `012_security_guard_role.sql`. Migration grants the permission code to society roles, but service-level ownership checks remain mandatory and are enforced on every owner approval request.
+- If no active linked owner account exists for a flat, the visitor remains pending and cannot be checked in. Link the correct owner account before using owner approval.
+- SMS and WhatsApp are not used.
