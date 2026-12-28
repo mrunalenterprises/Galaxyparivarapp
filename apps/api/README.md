@@ -28,7 +28,7 @@ Runnable NestJS API foundation is now present.
 
 ## Important setup notes
 - User records must be provisioned through a controlled admin process with a bcrypt password hash. No default admin or shared password is seeded.
-- Role codes are loaded from the user's assigned roles. Fine-grained permission enforcement is the next implementation task; do not expose business-management routes until those guards are implemented.
+- Role codes are loaded from the user's assigned roles. Society and member management routes enforce database-backed, society-scoped permissions.
 - CI is configured to build the API and run Jest tests on pushes to feature branches and pull requests. Confirm the latest Actions run before treating a change as verified.
 - Development/test database only. Never use production credentials or member data.
 
@@ -43,6 +43,13 @@ All routes require a valid bearer token and the relevant permission assigned to 
 - `GET /api/v1/societies/:societyId/wings/:wingId/flats` — list flats (`society.read`)
 - `POST /api/v1/societies/:societyId/wings/:wingId/flats` — create a flat (`society.manage`)
 - `PATCH /api/v1/societies/:societyId/wings/:wingId/flats/:flatId` — update/deactivate a flat (`society.manage`)
+- `GET /api/v1/societies/:societyId/members` — list/search members and their flat memberships (`members.read`)
+- `GET /api/v1/societies/:societyId/flats/:flatId/members` — list members linked to a flat (`members.read`)
+- `POST /api/v1/societies/:societyId/members` — create a member and pending flat membership (`members.manage`)
+- `POST /api/v1/societies/:societyId/memberships` — link an existing society member to another flat (`members.manage`)
+- `GET /api/v1/societies/:societyId/memberships/pending` — list membership requests awaiting approval (`members.read`)
+- `PATCH /api/v1/societies/:societyId/memberships/:membershipId/decision` — approve or reject a membership (`members.manage`)
+- `PATCH /api/v1/societies/:societyId/members/:memberId` — update member profile (`members.manage`)
 
 Wing and flat counts are dynamic. Wing/flat creation and updates write audit log records. Deactivation is preferred over deletion to preserve history.
 
