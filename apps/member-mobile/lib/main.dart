@@ -39,6 +39,9 @@ class ApiClient {
   Future<dynamic> get(String path) async => (await dio.get(path)).data;
   Future<dynamic> post(String path, Map<String,dynamic> body) async => (await dio.post(path, data: body)).data;
   Future<dynamic> patch(String path, Map<String,dynamic> body) async => (await dio.patch(path, data: body)).data;
+  Future<void> unregisterPushDevice(String societyId, String token) async {
+    await dio.delete('/societies/' + societyId + '/push-devices', data: {'token': token});
+  }
   Future<void> registerPushDevice(String societyId, String token, String platform) async {
     await post('/societies/' + societyId + '/push-devices', {'token': token, 'platform': platform});
   }
@@ -80,7 +83,14 @@ class _SessionGateState extends State<SessionGate> {
     if (checking) return const Scaffold(body: Center(child:CircularProgressIndicator()));
     return token == null || token!.isEmpty
       ? LoginScreen(api:api,onLogin:() => setState(() => token='active'))
-      : MemberShell(api:api,onLogout:() async { await PushNotificationService.instance.stop(); await api.logout(); if (mounted) setState(() => token=null); });
+      : MemberShell(api:api,onLogout:() async {
+        final societyId = await api.storage.read(key:'societyId');
+        await PushNotificationService.instance.stop(
+          unregisterToken: societyId == null ? null : (fcmToken) => api.unregisterPushDevice(societyId, fcmToken),
+        );
+        await api.logout();
+        if (mounted) setState(() => token=null);
+      });
   }
 }
 
