@@ -13,7 +13,7 @@ Android-first Flutter member app foundation connected to the shared NestJS API.
 - Community area with published notices, personal notifications and mark-as-read.
 - Firebase Cloud Messaging client bootstrap, notification permission request, device-token registration after login, and token-refresh registration. Missing Firebase native configuration does not block member login.
 - Member complaints and suggestions submission, personal history and committee response/status display.
-- Role-based Security Guard mode with visitor queue, status filters, and gate check-in / check-out actions. Assign the `security_guard` role to a user in the society to open this restricted screen.
+- Role-based Security Guard mode with visitor registration, flat selection, owner approval alerts, visitor queue, status filters, and gate check-in / check-out actions. Member app includes an owner-only Visitor Approval inbox with Approve / Deny actions. Assign the `security_guard` role to a user in the society to open this restricted screen.
 - Society Gallery screen placeholder. A secure media-storage/upload backend and gallery APIs are not yet available, so photo/video upload and browsing are not represented as working features.
 
 OTP login is not implemented: the current API supports password authentication only. UPI gateway processing, automatic bank verification and downloadable PDF receipts are not implemented. The member payment screen records a payment declaration for Treasurer review.
