@@ -11,7 +11,7 @@ Android-first Flutter member app foundation connected to the shared NestJS API.
 - Personal flat-wise event contributions, payment declaration (UPI reference, cash or bank transfer), Treasurer-pending state and approved receipt detail view.
 - Loading, retry, pull-to-refresh and API error states.
 - Community area with published notices, personal notifications and mark-as-read.
-- Push notification backend endpoints are being prepared; Firebase Android app configuration and client token registration are not yet included in this Flutter scaffold.
+- Firebase Cloud Messaging client bootstrap, notification permission request, device-token registration after login, and token-refresh registration. Missing Firebase native configuration does not block member login.
 - Member complaints and suggestions submission, personal history and committee response/status display.
 - Society Gallery screen placeholder. A secure media-storage/upload backend and gallery APIs are not yet available, so photo/video upload and browsing are not represented as working features.
 
@@ -30,6 +30,6 @@ For a physical Android device, replace the host with the API server's reachable 
 - An administrator must link the member record to the matching login account.
 - Member role must have `payments.submit`, `announcements.read`, `events.read` and `members.profile.read` permissions as applicable.
 
-Push notification setup requires a Firebase project, Android app configuration, and secure API FCM service-account configuration; no Firebase credentials are committed. SMS and WhatsApp integrations are intentionally excluded.
+Push notification setup requires the native Flutter Android/iOS project files, a Firebase project, platform app configuration, and secure API FCM service-account configuration. The repository currently contains the Dart app scaffold but no generated `android/` or `ios/` directories, so a device build and end-to-end push test are not yet possible. The app will gracefully continue without push until Firebase native configuration is added. SMS and WhatsApp integrations are intentionally excluded.
 
 No production API URL, credentials, signing keys, or database secrets are committed. The app has not been deployed or published.
