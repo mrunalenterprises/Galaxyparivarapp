@@ -1,6 +1,7 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Pool } from 'pg';
 import { PG_POOL } from '../database/database.constants';
+import { PushNotificationService } from '../community/push-notification.service';
 
 interface EventInput {
   title: string;
@@ -15,7 +16,7 @@ interface EventInput {
 
 @Injectable()
 export class EventsService {
-  constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
+  constructor(@Inject(PG_POOL) private readonly pool: Pool, private readonly push: PushNotificationService) {}
 
   async list(societyId: string) {
     const result = await this.pool.query(
@@ -99,7 +100,7 @@ export class EventsService {
       const updated = await client.query(
         `UPDATE society_events SET status = 'published', published_at = NOW(), updated_at = NOW()
          WHERE id = $1 AND society_id = $2 AND status = 'draft'
-         RETURNING id, contribution_per_flat AS "contributionPerFlat", participation_scope AS "participationScope"`,
+         RETURNING id, title, contribution_per_flat AS "contributionPerFlat", participation_scope AS "participationScope"`,
         [eventId, societyId],
       );
       if (!updated.rows[0]) throw new NotFoundException('Draft event not found in this society');
@@ -135,6 +136,7 @@ export class EventsService {
         })],
       );
       await client.query('COMMIT');
+      await this.push.sendToSociety(societyId,'नवीन कार्यक्रम जाहीर',event.title,'society_event',eventId);
       return {
         eventId, status: 'published',
         flatContributionRecords: contributions.rowCount,
