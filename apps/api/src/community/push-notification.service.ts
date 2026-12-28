@@ -33,6 +33,14 @@ export class PushNotificationService {
     return { registered: true, pushConfigured: this.ready };
   }
 
+  async unregister(societyId: string, userId: string, token: string) {
+    await this.pool.query(
+      'DELETE FROM user_push_devices WHERE society_id=$1 AND user_id=$2 AND fcm_token=$3',
+      [societyId, userId, token],
+    );
+    return { unregistered: true };
+  }
+
   async sendToSociety(societyId: string, title: string, body: string, entityType: string, entityId: string) {
     const r = await this.pool.query(
       'SELECT DISTINCT fcm_token FROM user_push_devices WHERE society_id=$1',
