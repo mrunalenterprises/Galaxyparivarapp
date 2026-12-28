@@ -39,3 +39,7 @@ No production API URL, credentials, signing keys, or database secrets are commit
 ## Security Guard mode
 
 Apply `database/migrations/011_security_visitors.sql` and then `database/migrations/012_security_guard_role.sql` in a development database. Migration 012 creates a least-privilege `security_guard` role per existing society and grants only visitor read/manage permissions. A society administrator must assign that role to the intended guard user through the secured role administration process. On login, the Flutter app opens the Gate Security screen for users with this role; other users continue to see the member app. The guard screen supports Pending, Approved, Inside Society, Checked Out and Denied filters, plus check-in/check-out actions. It does not expose payment, member or committee features.
+
+
+### Gate photo evidence
+The guard registration flow can optionally capture visitor and vehicle photos. Check In and Check Out require a fresh camera capture, which is uploaded as entry/exit evidence before the status change. Photos are stored privately by the API (JPG/PNG/WebP, up to 5 MB); no SMS or WhatsApp is used.
