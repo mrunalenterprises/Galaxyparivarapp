@@ -69,12 +69,6 @@ export class SecurityController {
     return this.security.checkInWithQr(societyId,visitorId,req.user.sub,body.token);
   }
 
-  @Post(':visitorId/check-in')
-  @RequirePermission('security.visitors.manage')
-  checkIn(@Param('societyId') societyId:string,@Param('visitorId') visitorId:string,@Req() req:AuthRequest) {
-    return this.security.checkIn(societyId,visitorId,req.user.sub);
-  }
-
   @Post(':visitorId/check-out')
   @RequirePermission('security.visitors.manage')
   checkOut(@Param('societyId') societyId:string,@Param('visitorId') visitorId:string,@Req() req:AuthRequest) {
