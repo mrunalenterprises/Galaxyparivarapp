@@ -58,6 +58,13 @@ export class SecurityController {
     return '"'+raw.replace(/"/g,'""')+'"';
   }
 
+  @Get('audit')
+  @RequirePermission('security.visitors.audit.read')
+  securityAudit(@Param('societyId') societyId:string,@Query('from') from?:string,@Query('to') to?:string) {
+    this.validateDates(from,to);
+    return this.security.securityAudit(societyId,from,to);
+  }
+
   @Post()
   @RequirePermission('security.visitors.manage')
   register(@Param('societyId') societyId:string,@Req() req:AuthRequest,@Body() dto:CreateVisitorDto) {
