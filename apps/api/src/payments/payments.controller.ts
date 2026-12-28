@@ -25,6 +25,38 @@ export class PaymentsController {
     return this.payments.submit(societyId, contributionId, request.user.sub, dto);
   }
 
+  @Get('payments/dashboard')
+  @RequirePermission('ledger.read')
+  dashboard(@Param('societyId') societyId: string) {
+    return this.payments.dashboard(societyId);
+  }
+
+  @Get('contributions/ledger')
+  @RequirePermission('ledger.read')
+  ledger(@Param('societyId') societyId: string, @Query('eventId') eventId?: string) {
+    return this.payments.ledger(societyId, eventId);
+  }
+
+  @Get('payments/:paymentId/receipt')
+  @RequirePermission('payments.verify')
+  receiptForTreasurer(
+    @Param('societyId') societyId: string,
+    @Param('paymentId') paymentId: string,
+    @Req() request: AuthRequest,
+  ) {
+    return this.payments.receipt(societyId, paymentId, request.user.sub, true);
+  }
+
+  @Get('my/payments/:paymentId/receipt')
+  @RequirePermission('payments.submit')
+  myReceipt(
+    @Param('societyId') societyId: string,
+    @Param('paymentId') paymentId: string,
+    @Req() request: AuthRequest,
+  ) {
+    return this.payments.receipt(societyId, paymentId, request.user.sub);
+  }
+
   @Get('payments')
   @RequirePermission('payments.verify')
   list(@Param('societyId') societyId: string, @Query('status') status?: string) {
