@@ -148,3 +148,7 @@ Permissions added: `security.visitors.read`, `security.visitors.manage`, `securi
 - Apply migration `013_flat_owner_visitor_approval.sql` after `012_security_guard_role.sql`. Migration grants the permission code to society roles, but service-level ownership checks remain mandatory and are enforced on every owner approval request.
 - If no active linked owner account exists for a flat, the visitor remains pending and cannot be checked in. Link the correct owner account before using owner approval.
 - SMS and WhatsApp are not used.
+
+
+### Visitor photo evidence
+Migration `014_security_visitor_photos.sql` adds private PostgreSQL-backed photo evidence. Security guards can upload JPG/PNG/WebP images (maximum 5 MB) using `POST /societies/:societyId/security/visitors/:visitorId/photos/:photoType`, where `photoType` is `visitor`, `vehicle`, `entry`, or `exit`. Authenticated retrieval is `GET` on the same path. Entry evidence is accepted only after flat-owner approval; exit evidence only while the visitor is checked in. No public photo URLs are exposed.
