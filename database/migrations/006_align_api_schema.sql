@@ -48,3 +48,24 @@ CREATE INDEX IF NOT EXISTS idx_flats_society_wing
   ON flats(society_id, wing_id);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_society_created
   ON audit_logs(society_id, created_at DESC);
+
+-- The society API requires a read permission. Give read access to all defined
+-- roles; only administrative roles receive configuration write access.
+INSERT INTO permissions (code, description)
+VALUES ('society.read', 'View society settings, wings and flats')
+ON CONFLICT (code) DO NOTHING;
+
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id
+FROM roles r
+CROSS JOIN permissions p
+WHERE p.code = 'society.read'
+ON CONFLICT (role_id, permission_id) DO NOTHING;
+
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id
+FROM roles r
+CROSS JOIN permissions p
+WHERE r.code IN ('super_admin', 'chairman', 'secretary')
+  AND p.code = 'society.manage'
+ON CONFLICT (role_id, permission_id) DO NOTHING;
