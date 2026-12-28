@@ -114,10 +114,12 @@ export class SecurityService {
     return {...result.rows[0],...(qrPassToken?{qrPassToken,qrPassExpiresAt}: {})};
   }
 
-  async list(societyId: string, status?: string) {
-    const valid = status && ['pending','approved','denied','checked_in','checked_out'].includes(status) ? status : null;
+  async list(societyId: string, filters: {status?:string;from?:string;to?:string;wingId?:string;flatId?:string;limit?:number} = {}) {
+    const valid = filters.status && ['pending','approved','denied','checked_in','checked_out'].includes(filters.status) ? filters.status : null;
+    const from = filters.from || null;
+    const to = filters.to || null;
     const result = await this.pool.query(
-      `SELECT v.id,v.flat_id AS "flatId",w.code AS "wingCode",f.flat_number AS "flatNumber",
+      `SELECT v.id,v.flat_id AS "flatId",w.id AS "wingId",w.code AS "wingCode",f.flat_number AS "flatNumber",
         v.visitor_name AS "visitorName",v.mobile_number AS "mobileNumber",v.purpose,
         v.visitor_type AS "visitorType",v.vehicle_number AS "vehicleNumber",v.status,
         v.entry_at AS "entryAt",v.exit_at AS "exitAt",v.review_note AS "reviewNote",
@@ -130,11 +132,31 @@ export class SecurityService {
        JOIN users creator ON creator.id=v.created_by_user_id
        LEFT JOIN users reviewer ON reviewer.id=v.reviewed_by_user_id
        WHERE v.society_id=$1 AND ($2::text IS NULL OR v.status=$2)
-       ORDER BY CASE v.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 WHEN 'checked_in' THEN 2 ELSE 3 END,
-         v.created_at DESC LIMIT 300`,
-      [societyId,valid],
+         AND ($3::date IS NULL OR v.created_at >= $3::date)
+         AND ($4::date IS NULL OR v.created_at < ($4::date + INTERVAL '1 day'))
+         AND ($5::uuid IS NULL OR w.id=$5)
+         AND ($6::uuid IS NULL OR f.id=$6)
+       ORDER BY v.created_at DESC LIMIT $7`,
+      [societyId,valid,from,to,filters.wingId||null,filters.flatId||null,Math.min(Math.max(filters.limit||300,1),5000)],
     );
     return result.rows;
+  }
+
+  async dailyReport(societyId:string, date:string) {
+    const result=await this.pool.query(
+      `SELECT COUNT(*)::int AS "totalVisitors",
+        COUNT(*) FILTER(WHERE status='pending')::int AS "pendingApproval",
+        COUNT(*) FILTER(WHERE status='approved')::int AS "approved",
+        COUNT(*) FILTER(WHERE status='denied')::int AS "denied",
+        COUNT(*) FILTER(WHERE status='checked_in')::int AS "currentlyInside",
+        COUNT(*) FILTER(WHERE status='checked_out')::int AS "checkedOut",
+        COUNT(*) FILTER(WHERE entry_at::date=$2::date)::int AS "entries",
+        COUNT(*) FILTER(WHERE exit_at::date=$2::date)::int AS "exits"
+       FROM society_visitors WHERE society_id=$1 AND created_at >= $2::date
+         AND created_at < ($2::date + INTERVAL '1 day')`,
+      [societyId,date],
+    );
+    return {date,...result.rows[0]};
   }
 
   async savePhoto(societyId:string,visitorId:string,actorUserId:string,photoType:'visitor'|'vehicle'|'entry'|'exit',mimeType:string,data:Buffer) {
