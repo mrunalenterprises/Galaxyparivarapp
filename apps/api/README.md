@@ -99,3 +99,10 @@ Apply `database/migrations/008_community_communications.sql` after migration 007
 - `PATCH /api/v1/societies/:societyId/notifications/:notificationId/read` — mark own notification read (`notifications.read`).
 
 Publishing an announcement creates in-app notifications for users assigned roles in that society. Feedback updates notify the submitting user. This is an in-app notification inbox only; push notifications, SMS and WhatsApp delivery are not connected.
+
+
+## Society and member dashboards
+- GET /api/v1/societies/:societyId/dashboard/admin — consolidated society overview with active wings/flats, active members, pending memberships, event totals, contribution due/paid/outstanding totals, pending payment approvals, open feedback and published notices (ledger.read).
+- GET /api/v1/societies/:societyId/dashboard/member — personal inbox summary with unread notifications, published notice count and the signed-in user's complaint/suggestion status totals (notifications.read).
+
+Dashboard totals use society-scoped queries and independent aggregates to avoid multiplying financial totals across joined tables. The current member schema does not yet link a login user directly to a member/flat profile, so this member dashboard intentionally does not show personal flat or household details until that identity-linking workflow is implemented.
