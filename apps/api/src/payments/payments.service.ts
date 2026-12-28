@@ -93,6 +93,35 @@ export class PaymentsService {
     return result.rows;
   }
 
+  async myContributions(societyId: string, userId: string) {
+    const result = await this.pool.query(
+      `SELECT c.id AS "contributionId", c.amount_due AS "amountDue",
+              c.status AS "contributionStatus", e.id AS "eventId",
+              e.title AS "eventTitle", e.event_type AS "eventType",
+              e.event_date AS "eventDate", f.flat_number AS "flatNumber",
+              w.code AS "wingCode",
+              p.id AS "latestPaymentId", p.status AS "latestPaymentStatus",
+              p.receipt_number AS "receiptNumber", p.amount AS "latestPaymentAmount",
+              p.payment_method AS "paymentMethod", p.transaction_reference AS "transactionReference"
+       FROM members m
+       JOIN flat_memberships fm ON fm.member_id = m.id AND fm.status = 'active'
+       JOIN flats f ON f.id = fm.flat_id AND f.society_id = m.society_id AND f.is_active = TRUE
+       JOIN wings w ON w.id = f.wing_id AND w.society_id = m.society_id AND w.is_active = TRUE
+       JOIN event_flat_contributions c ON c.flat_id = f.id
+       JOIN society_events e ON e.id = c.event_id AND e.society_id = m.society_id
+       LEFT JOIN LATERAL (
+         SELECT cp.id, cp.status, cp.receipt_number, cp.amount, cp.payment_method, cp.transaction_reference
+         FROM contribution_payments cp
+         WHERE cp.contribution_id = c.id AND cp.submitted_by_user_id = $2
+         ORDER BY cp.submitted_at DESC LIMIT 1
+       ) p ON TRUE
+       WHERE m.society_id = $1 AND m.linked_user_id = $2 AND m.is_active = TRUE
+       ORDER BY e.event_date DESC, w.code, f.flat_number`,
+      [societyId, userId],
+    );
+    return result.rows;
+  }
+
   async dashboard(societyId: string) {
     const result = await this.pool.query(
       `SELECT
