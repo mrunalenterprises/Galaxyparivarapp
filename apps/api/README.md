@@ -158,3 +158,9 @@ Migration `014_security_visitor_photos.sql` adds private PostgreSQL-backed photo
 After flat-owner approval, the API issues a cryptographically random, single-use QR pass valid for 24 hours. The pass token is returned once in the owner approval response and should be displayed as a QR code by the owner app. Gate staff scan it using `POST /societies/:societyId/security/visitors/:visitorId/qr-check-in` with `{token}`. The API stores only the SHA-256 token hash, atomically redeems the pass, and checks the visitor in. Direct check-in is no longer exposed; the gate app captures and uploads entry evidence before QR redemption. Rejected, expired, or previously redeemed passes fail.
 
 QR check-in requires a single-use owner-issued token and an entry photo in the same multipart request (`token` + `photo`). The API redeems the QR pass, transitions the visitor to `checked_in`, and stores the entry photo in one PostgreSQL transaction; a failed verification or photo write leaves the pass unredeemed and visitor pending approval state unchanged. QR passes expire after 24 hours and cannot be reused.
+
+### Visitor history and daily reporting
+
+- `GET /api/v1/societies/:societyId/security/visitors?from=YYYY-MM-DD&to=YYYY-MM-DD&status=pending&wingId=<uuid>&flatId=<uuid>` filters visitor history by registration date, status, wing and flat. Date and status filters are optional.
+- `GET /api/v1/societies/:societyId/security/visitors/reports/daily?date=YYYY-MM-DD` returns daily totals, owner-approval counts, current-inside count, entries and exits. Date defaults to today.
+- `GET /api/v1/societies/:societyId/security/visitors/export?from=...&to=...&status=...` downloads an Excel-compatible UTF-8 CSV (up to 5,000 records) with visitor, flat, approval and gate timestamps. Requires `security.visitors.read`.
