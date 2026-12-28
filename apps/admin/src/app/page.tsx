@@ -20,8 +20,8 @@ export default function DashboardPage() {
         <div className="brand"><div className="brand-mark">G</div><div><div className="brand-name">GALAXY PARIVAR</div><div className="brand-sub">Society Management</div></div></div>
         <div className="nav-label">MAIN MENU</div>
         <div className="nav-item active"><span className="nav-icon">▦</span> डॅशबोर्ड</div>
-        <div className="nav-item"><span className="nav-icon">⌂</span> सोसायटी माहिती</div>
-        <div className="nav-item"><span className="nav-icon">▤</span> Wing आणि Flats</div>
+        <Link className="nav-item" href="/setup"><span className="nav-icon">⌂</span> सोसायटी माहिती</Link>
+        <Link className="nav-item" href="/setup"><span className="nav-icon">▤</span> Wing आणि Flats</Link>
         <div className="nav-item"><span className="nav-icon">♙</span> सभासद</div>
         <div className="nav-label">COMMUNITY</div>
         <div className="nav-item"><span className="nav-icon">✿</span> पूजा व कार्यक्रम</div>
@@ -37,7 +37,7 @@ export default function DashboardPage() {
           <div className="stats">{stats.map((item) => <article className="stat-card" key={item.label}><div className="stat-top"><span>{item.label}</span><span className="stat-icon">{item.icon}</span></div><div className="stat-value">{item.value}</div><div className="stat-note">{item.note}</div></article>)}</div>
           <div className="panels">
             <section className="panel"><div className="panel-head"><div><div className="panel-title">सोसायटी सेटअप</div><div className="panel-caption">प्रकल्पाची सध्याची तयारी</div></div><span className="text-link">View details ↗</span></div><table className="table"><thead><tr><th>MODULE</th><th>STATUS</th><th>DETAILS</th></tr></thead><tbody>{activities.map(([name, detail, status]) => <tr key={name}><td><strong>{name}</strong></td><td><span className={status === "Planned" ? "status pending" : "status"}>{status}</span></td><td>{detail}</td></tr>)}</tbody></table></section>
-            <section className="panel"><div className="panel-head"><div><div className="panel-title">जलद कृती</div><div className="panel-caption">महत्त्वाच्या सुविधा</div></div></div><div className="quick-grid"><div className="quick"><span>♙</span>सभासद जोडा</div><div className="quick"><span>⌂</span>Wing तयार करा</div><div className="quick"><span>▤</span>Flat नोंदणी</div><div className="quick"><span>✿</span>कार्यक्रम तयार करा</div></div></section>
+            <section className="panel"><div className="panel-head"><div><div className="panel-title">जलद कृती</div><div className="panel-caption">महत्त्वाच्या सुविधा</div></div></div><div className="quick-grid"><div className="quick"><span>♙</span>सभासद जोडा</div><Link className="quick" href="/setup"><span>⌂</span>Wing तयार करा</Link><Link className="quick" href="/setup"><span>▤</span>Flat नोंदणी</Link><div className="quick"><span>✿</span>कार्यक्रम तयार करा</div></div></section>
           </div>
         </div>
       </section>
