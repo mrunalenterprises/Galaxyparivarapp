@@ -38,7 +38,11 @@ class ApiClient {
   }
   Future<dynamic> get(String path) async => (await dio.get(path)).data;
   Future<dynamic> post(String path, Map<String,dynamic> body) async => (await dio.post(path, data: body)).data;
-  Future<dynamic> patch(String path, Map<String,dynamic> body) async => (await dio.patch(path, data: body)).data;\n  Future<void> logout() => storage.delete(key: 'accessToken');
+  Future<dynamic> patch(String path, Map<String,dynamic> body) async => (await dio.patch(path, data: body)).data;
+  Future<void> registerPushDevice(String societyId, String token, String platform) async {
+    await post('/societies/' + societyId + '/push-devices', {'token': token, 'platform': platform});
+  }
+  Future<void> logout() => storage.delete(key: 'accessToken');
   String error(Object e) {
     if (e is DioException) {
       final body = e.response?.data;
