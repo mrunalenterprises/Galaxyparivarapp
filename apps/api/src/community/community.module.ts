@@ -4,5 +4,5 @@ import { PermissionGuard } from '../auth/permission.guard';
 import { CommunityController } from './community.controller';
 import { CommunityService } from './community.service';
 import { PushNotificationService } from './push-notification.service';
-@Module({ imports:[AuthModule], controllers:[CommunityController], providers:[CommunityService,PushNotificationService,PermissionGuard] })
+@Module({ imports:[AuthModule], controllers:[CommunityController], providers:[CommunityService,PushNotificationService,PermissionGuard], exports:[PushNotificationService] })
 export class CommunityModule {}
