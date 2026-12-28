@@ -68,7 +68,7 @@ export class SecurityService {
   async ownerDecision(societyId:string,visitorId:string,userId:string,dto:{status:'approved'|'denied';reviewNote?:string}) {
     const result=await this.pool.query(
       `UPDATE society_visitors v
-       SET status=$4,reviewed_by_user_id=$3,review_note=$5,updated_at=NOW()
+       SET status=$4,reviewed_by_user_id=$3,review_note=$5,owner_responded_at=NOW(),updated_at=NOW()
        WHERE v.id=$1 AND v.society_id=$2 AND v.status='pending'
          AND EXISTS (
            SELECT 1 FROM flat_memberships fm
