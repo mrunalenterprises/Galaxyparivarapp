@@ -118,7 +118,7 @@ The member mobile app uses this endpoint so members do not need Treasurer-level 
 ## Push notifications (Firebase Cloud Messaging)
 
 - The API stores Android/iOS FCM device tokens in `user_push_devices` using migration `010_push_notification_devices.sql`.
-- Authenticated devices register with `POST /api/v1/societies/:societyId/push-devices` and body `{"token":"<FCM registration token>","platform":"android"}`.
+- Authenticated devices register with `POST /api/v1/societies/:societyId/push-devices` and body `{"token":"<FCM registration token>","platform":"android"}`. Devices unregister on logout with `DELETE /api/v1/societies/:societyId/push-devices` and body `{"token":"<FCM registration token>"}`.
 - Published announcements and events send a push to registered devices in the society; feedback status and Treasurer payment decisions send a push to the relevant member. Matching in-app notifications remain the source of truth.
 - Configure `FIREBASE_SERVICE_ACCOUNT_JSON` with the Firebase service-account JSON as a secret environment variable to enable delivery. Never commit the real credential.
 - Without the credential, API and in-app notifications continue to work; push delivery stays disabled.
