@@ -29,7 +29,7 @@ Runnable NestJS API foundation is now present.
 ## Important setup notes
 - User records must be provisioned through a controlled admin process with a bcrypt password hash. No default admin or shared password is seeded.
 - Role codes are loaded from the user's assigned roles. Fine-grained permission enforcement is the next implementation task; do not expose business-management routes until those guards are implemented.
-- This scaffold has not yet been run through CI or a local build in this environment.
+- CI is configured to build the API and run Jest tests on pushes to feature branches and pull requests. Confirm the latest Actions run before treating a change as verified.
 - Development/test database only. Never use production credentials or member data.
 
 
