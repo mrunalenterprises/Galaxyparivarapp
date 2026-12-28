@@ -6,6 +6,7 @@ import { RequirePermission } from '../auth/require-permission.decorator';
 import { CreateAnnouncementDto } from './dto/create-announcement.dto';
 import { CreateFeedbackDto } from './dto/create-feedback.dto';
 import { DecideFeedbackDto } from './dto/decide-feedback.dto';
+import { RegisterPushDeviceDto } from './dto/register-push-device.dto';
 import { CommunityService } from './community.service';
 interface AuthRequest extends Request { user:{sub:string}; }
 @Controller('societies/:societyId')
@@ -24,6 +25,8 @@ export class CommunityController {
  submitFeedback(@Param('societyId') id:string,@Req() req:AuthRequest,@Body() dto:CreateFeedbackDto){return this.community.submitFeedback(id,req.user.sub,dto);}
  @Patch('feedback/:feedbackId/decision') @RequirePermission('complaints.manage')
  decideFeedback(@Param('societyId') id:string,@Param('feedbackId') feedbackId:string,@Req() req:AuthRequest,@Body() dto:DecideFeedbackDto){return this.community.decideFeedback(id,feedbackId,req.user.sub,dto);}
+ @Post('push-devices') @RequirePermission('notifications.read')
+ registerPushDevice(@Param('societyId') id:string,@Req() req:AuthRequest,@Body() dto:RegisterPushDeviceDto){return this.community.registerPushDevice(id,req.user.sub,dto);}
  @Get('notifications') @RequirePermission('notifications.read')
  notifications(@Param('societyId') id:string,@Req() req:AuthRequest){return this.community.notifications(id,req.user.sub);}
  @Patch('notifications/:notificationId/read') @RequirePermission('notifications.read')
