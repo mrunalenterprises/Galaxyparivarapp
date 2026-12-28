@@ -190,8 +190,65 @@ class _GateGuardShellState extends State<GateGuardShell> {
   Future<void> _loadSociety() async {final id=await widget.api.storage.read(key:'societyId');if(!mounted)return;setState(() { societyId=id; loading=false; });}
   @override Widget build(BuildContext context)=>Scaffold(
     appBar:AppBar(title:const Text('Gate Security'),actions:[IconButton(onPressed:widget.onLogout,icon:const Icon(Icons.logout),tooltip:'Logout')]),
-    body:loading?const Center(child:CircularProgressIndicator()):societyId==null?const Center(child:Text('Society ID उपलब्ध नाही')):GateVisitorPage(api:widget.api,societyId:societyId!),
+    body:loading?const Center(child:CircularProgressIndicator()):societyId==null?const Center(child:Text('Society ID उपलब्ध नाही')):DefaultTabController(length:2,child:Column(children:[const TabBar(tabs:[Tab(text:'Visitor Gate'),Tab(text:'My Duty / Handover')]),Expanded(child:TabBarView(children:[GateVisitorPage(api:widget.api,societyId:societyId!),GuardDutyPage(api:widget.api,societyId:societyId!)]))])),
   );
+}
+
+
+class GuardDutyPage extends StatefulWidget {
+  const GuardDutyPage({super.key,required this.api,required this.societyId});
+  final ApiClient api; final String societyId;
+  @override State<GuardDutyPage> createState()=>_GuardDutyPageState();
+}
+class _GuardDutyPageState extends State<GuardDutyPage> {
+  bool loading=true,busy=false; String error=''; List<dynamic> shifts=[],handovers=[];
+  final note=TextEditingController(),recipient=TextEditingController();
+  @override void initState(){super.initState();load();}
+  @override void dispose(){note.dispose();recipient.dispose();super.dispose();}
+  Future<void> load() async {
+    setState(()=>loading=true);
+    try {
+      final s=await widget.api.get('/societies/'+widget.societyId+'/security/visitors/shifts/my');
+      final h=await widget.api.get('/societies/'+widget.societyId+'/security/visitors/handovers/my');
+      if(mounted)setState(()=>{shifts=s is List?s:[],handovers=h is List?h:[],error=''});
+    } catch(e) {if(mounted)setState(()=>error=widget.api.error(e));}
+    finally {if(mounted)setState(()=>loading=false);}
+  }
+  Future<void> duty(String id,String action) async {
+    setState(()=>busy=true);
+    try {await widget.api.post('/societies/'+widget.societyId+'/security/visitors/shifts/'+id+'/'+action,{'note':note.text.trim()});note.clear();await load();}
+    catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(widget.api.error(e))));}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  Future<void> handover(String id) async {
+    if(recipient.text.trim().isEmpty||note.text.trim().isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Receiving Guard User ID आणि handover note भरा.')));return;}
+    setState(()=>busy=true);
+    try {await widget.api.post('/societies/'+widget.societyId+'/security/visitors/shifts/'+id+'/handovers',{'toGuardUserId':recipient.text.trim(),'note':note.text.trim()});note.clear();await load();}
+    catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(widget.api.error(e))));}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  @override Widget build(BuildContext context)=>RefreshIndicator(onRefresh:load,child:ListView(padding:const EdgeInsets.all(14),children:[
+    Text('My Security Duty',style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w800)),
+    if(loading)const Center(child:Padding(padding:EdgeInsets.all(24),child:CircularProgressIndicator()))
+    else if(error.isNotEmpty)Text(error)
+    else if(shifts.isEmpty)const EmptyState(message:'तुमच्यासाठी shift schedule उपलब्ध नाही.'),
+    ...shifts.map((x){final s=Map<String,dynamic>.from(x as Map);final id=s['id'].toString();final status=s['status']?.toString()??'scheduled';
+      return Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(status.toUpperCase(),style:const TextStyle(fontWeight:FontWeight.bold,color:Color(0xFF3157A4))),
+        Text('Start: '+(s['shiftStart']??'—').toString()),Text('End: '+(s['shiftEnd']??'—').toString()),
+        TextField(controller:note,decoration:const InputDecoration(labelText:'Duty note (optional)')),
+        const SizedBox(height:8),
+        if(status=='scheduled')FilledButton.icon(onPressed:busy?null:()=>duty(id,'check-in'),icon:const Icon(Icons.login),label:const Text('Start Duty')),
+        if(status=='active')FilledButton.icon(onPressed:busy?null:()=>duty(id,'check-out'),icon:const Icon(Icons.logout),label:const Text('End Duty')),
+        if(status=='active'||status=='completed')...[
+          TextField(controller:recipient,decoration:const InputDecoration(labelText:'Next Guard User ID')),
+          OutlinedButton.icon(onPressed:busy?null:()=>handover(id),icon:const Icon(Icons.swap_horiz),label:const Text('Submit Duty Handover')),
+        ],
+      ])));
+    }),
+    const SizedBox(height:12),Text('Shift Handover History',style:Theme.of(context).textTheme.titleMedium),
+    ...handovers.map((x){final h=Map<String,dynamic>.from(x as Map);return Card(child:ListTile(title:Text(h['fromGuardName']?.toString()??'Guard'),subtitle:Text(h['note']?.toString()??''),trailing:Text(h['acknowledgedAt']==null?'Pending':'Acknowledged')));}),
+  ]));
 }
 
 class GateVisitorPage extends StatefulWidget {
