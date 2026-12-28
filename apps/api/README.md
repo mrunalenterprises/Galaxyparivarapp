@@ -123,3 +123,17 @@ The member mobile app uses this endpoint so members do not need Treasurer-level 
 - Configure `FIREBASE_SERVICE_ACCOUNT_JSON` with the Firebase service-account JSON as a secret environment variable to enable delivery. Never commit the real credential.
 - Without the credential, API and in-app notifications continue to work; push delivery stays disabled.
 - Firebase Cloud Messaging is the push transport. SMS and WhatsApp providers are intentionally not used. The Flutter client still needs Firebase app configuration and runtime token registration before device push delivery is end-to-end enabled.
+
+
+## Security — Visitor and Gate Entry
+
+Apply `database/migrations/011_security_visitors.sql` after migration 010.
+
+Authenticated endpoints (all scoped to the society in the URL):
+- `GET /api/v1/societies/:societyId/security/visitors?status=pending` — list visitor register.
+- `POST /api/v1/societies/:societyId/security/visitors` — register visitor. Body: `{"flatId":"<uuid>","visitorName":"<name>","mobileNumber":"<10-digit-mobile>","purpose":"<purpose>","visitorType":"guest|delivery|cab|service|other","vehicleNumber":"<optional>"}`.
+- `PATCH /api/v1/societies/:societyId/security/visitors/:visitorId/decision` — approve or deny pending request. Body: `{"status":"approved|denied","reviewNote":"<optional>"}`.
+- `POST /api/v1/societies/:societyId/security/visitors/:visitorId/check-in` — check in an approved visitor.
+- `POST /api/v1/societies/:societyId/security/visitors/:visitorId/check-out` — check out a currently checked-in visitor.
+
+Permissions added: `security.visitors.read`, `security.visitors.manage`, `security.visitors.review`. Grant these through the society's RBAC role-permission administration before using the endpoints. Every visitor action is audit logged. No SMS or WhatsApp integration is used.
