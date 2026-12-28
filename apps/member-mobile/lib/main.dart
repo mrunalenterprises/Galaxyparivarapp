@@ -4,6 +4,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'push_notification_service.dart';
 
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
@@ -196,6 +198,30 @@ class _GateVisitorPageState extends State<GateVisitorPage> {
   @override void initState(){super.initState();load();_refreshTimer=Timer.periodic(const Duration(seconds:8),(_)=>load(silent:true));}
   @override void dispose(){_refreshTimer?.cancel();super.dispose();}
   Future<void> load({bool silent=false}) async {if(!silent&&mounted)setState(()=>loading=true);try{final d=await widget.api.get('/societies/'+widget.societyId+'/security/visitors?status='+filter);if(mounted)setState(() { rows=d is List?d:[]; error=''; });}catch(e){if(mounted&&!silent)setState(()=>error=widget.api.error(e));}finally{if(mounted&&!silent)setState(()=>loading=false);}}
+  Future<void> scanVisitorQr() async {
+    String? scanned;
+    bool handled=false;
+    await showDialog(context:context,builder:(dialogContext)=>Dialog(child:SizedBox(width:360,height:420,child:Column(children:[
+      const Padding(padding:EdgeInsets.all(12),child:Text('Visitor QR Scan',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold))),
+      Expanded(child:MobileScanner(onDetect:(capture){
+        if(handled)return;
+        final value=capture.barcodes.firstOrNull?.rawValue;
+        if(value!=null&&value.isNotEmpty){handled=true;scanned=value;Navigator.pop(dialogContext);}
+      })),
+      TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Cancel')),
+    ]))));
+    if(scanned==null||!mounted)return;
+    final parts=scanned!.split('|');
+    if(parts.length!=2){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Invalid QR Pass')));return;}
+    setState(()=>busy=true);
+    try {
+      await widget.api.post('/societies/'+widget.societyId+'/security/visitors/'+parts[0]+'/qr-check-in',{'token':parts[1]});
+      await load();
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('QR Verified — Visitor Check-In पूर्ण.')));
+    } catch(e) {
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(widget.api.error(e))));
+    } finally {if(mounted)setState(()=>busy=false);}
+  }
   Future<void> viewPhoto(String id,String photoType) async {
     try {
       final bytes=await widget.api.getVisitorPhoto(widget.societyId,id,photoType);
@@ -237,6 +263,7 @@ class _GateVisitorPageState extends State<GateVisitorPage> {
   @override Widget build(BuildContext context)=>Column(children:[
     Padding(padding:const EdgeInsets.all(12),child:Row(children:[
       Expanded(child:DropdownButtonFormField<String>(value:filter,decoration:const InputDecoration(labelText:'Visitor Status',border:OutlineInputBorder()),items:const [DropdownMenuItem(value:'pending',child:Text('Pending')),DropdownMenuItem(value:'approved',child:Text('Approved')),DropdownMenuItem(value:'checked_in',child:Text('Inside Society')),DropdownMenuItem(value:'checked_out',child:Text('Checked Out')),DropdownMenuItem(value:'denied',child:Text('Denied'))],onChanged:(v){if(v!=null)setState(()=>filter=v);load();})),
+      const SizedBox(width:8),IconButton(onPressed:busy?null:scanVisitorQr,icon:const Icon(Icons.qr_code_scanner),tooltip:'Scan Visitor QR'),
       const SizedBox(width:8),IconButton(onPressed:busy?null:registerVisitor,icon:const Icon(Icons.person_add_alt_1),tooltip:'Register Visitor'),
       IconButton(onPressed:loading?null:load,icon:const Icon(Icons.refresh),tooltip:'Refresh'),
     ])),
@@ -508,8 +535,19 @@ class _OwnerVisitorApprovalsPageState extends State<OwnerVisitorApprovalsPage> {
   Future<void> decide(String id,String status) async {
     setState(()=>busy=true);
     try{
-      await widget.api.post('/societies/'+widget.societyId+'/security/visitors/'+id+'/owner-decision',{'status':status});
+      final result=await widget.api.post('/societies/'+widget.societyId+'/security/visitors/'+id+'/owner-decision',{'status':status});
       await load();
+      if(mounted&&status=='approved'&&result is Map&&result['qrPassToken']!=null) {
+        await showDialog(context:context,builder:(context)=>AlertDialog(
+          title:const Text('Visitor QR Pass'),
+          content:Column(mainAxisSize:MainAxisSize.min,children:[
+            const Text('हा QR Gate वर दाखवा. Pass 24 तास वैध असून एकदाच वापरता येईल.',textAlign:TextAlign.center),
+            const SizedBox(height:14),QrImageView(data:id+'|'+result['qrPassToken'].toString(),size:240),
+            const SizedBox(height:8),Text('वैधता: '+result['qrPassExpiresAt'].toString(),style:const TextStyle(fontSize:11)),
+          ]),
+          actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Close'))],
+        ));
+      }
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(status=='approved'?'Visitor ला प्रवेश मंजूर केला.':'Visitor प्रवेश नाकारला.')));
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(widget.api.error(e))));}
     finally{if(mounted)setState(()=>busy=false);}
