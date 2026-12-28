@@ -35,7 +35,8 @@ class ApiClient {
     await storage.write(key: 'accessToken', value: token);
     return Map<String,dynamic>.from(data['user'] as Map? ?? {});
   }
-  Future<dynamic> get(String path) async => (await dio.get(path)).data;\n  Future<dynamic> post(String path, Map<String,dynamic> body) async => (await dio.post(path, data: body)).data;
+  Future<dynamic> get(String path) async => (await dio.get(path)).data;
+  Future<dynamic> post(String path, Map<String,dynamic> body) async => (await dio.post(path, data: body)).data;
   Future<dynamic> patch(String path, Map<String,dynamic> body) async => (await dio.patch(path, data: body)).data;\n  Future<void> logout() => storage.delete(key: 'accessToken');
   String error(Object e) {
     if (e is DioException) {
@@ -112,7 +113,9 @@ class _MemberShellState extends State<MemberShell>{
       body:IndexedStack(index:index,children:pages),
       bottomNavigationBar:NavigationBar(selectedIndex:index,onDestinationSelected:(v)=>setState(()=>index=v),destinations:const[
         NavigationDestination(icon:Icon(Icons.home_outlined),selectedIcon:Icon(Icons.home),label:'Home'),
-        NavigationDestination(icon:Icon(Icons.campaign_outlined),selectedIcon:Icon(Icons.campaign),label:'Notices'),
+        NavigationDestination(icon:Icon(Icons.event_outlined),selectedIcon:Icon(Icons.event),label:'Events'),
+        NavigationDestination(icon:Icon(Icons.account_balance_wallet_outlined),selectedIcon:Icon(Icons.account_balance_wallet),label:'देयके'),
+        NavigationDestination(icon:Icon(Icons.groups_outlined),selectedIcon:Icon(Icons.groups),label:'Community'),
         NavigationDestination(icon:Icon(Icons.person_outline),selectedIcon:Icon(Icons.person),label:'Profile'),
       ]));
   });
