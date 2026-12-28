@@ -93,6 +93,81 @@ export class PaymentsService {
     return result.rows;
   }
 
+  async dashboard(societyId: string) {
+    const result = await this.pool.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE c.status = 'pending')::int AS "pendingContributions",
+         COUNT(*) FILTER (WHERE c.status = 'paid')::int AS "paidContributions",
+         COALESCE(SUM(c.amount_due) FILTER (WHERE c.status = 'pending'), 0)::numeric(12,2) AS "outstandingAmount",
+         COALESCE(SUM(c.amount_due) FILTER (WHERE c.status = 'paid'), 0)::numeric(12,2) AS "collectedAmount",
+         COUNT(DISTINCT e.id)::int AS "eventCount",
+         COUNT(DISTINCT c.flat_id)::int AS "contributingFlatCount"
+       FROM society_events e
+       LEFT JOIN event_flat_contributions c ON c.event_id = e.id
+       WHERE e.society_id = $1 AND e.status <> 'cancelled'`,
+      [societyId],
+    );
+    const payments = await this.pool.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE status = 'pending')::int AS "pendingPayments",
+         COUNT(*) FILTER (WHERE status = 'approved')::int AS "approvedPayments",
+         COUNT(*) FILTER (WHERE status = 'rejected')::int AS "rejectedPayments"
+       FROM contribution_payments WHERE society_id = $1`,
+      [societyId],
+    );
+    return { ...result.rows[0], ...payments.rows[0] };
+  }
+
+  async ledger(societyId: string, eventId?: string) {
+    const result = await this.pool.query(
+      `SELECT e.id AS "eventId", e.title AS "eventTitle", e.event_date AS "eventDate",
+              w.code AS "wingCode", f.flat_number AS "flatNumber",
+              c.amount_due AS "amountDue", c.status AS "contributionStatus",
+              p.id AS "latestPaymentId", p.amount AS "latestPaymentAmount",
+              p.status AS "latestPaymentStatus", p.receipt_number AS "receiptNumber",
+              p.payment_method AS "paymentMethod", p.reviewed_at AS "paidAt"
+       FROM event_flat_contributions c
+       JOIN society_events e ON e.id = c.event_id
+       JOIN flats f ON f.id = c.flat_id
+       JOIN wings w ON w.id = f.wing_id
+       LEFT JOIN LATERAL (
+         SELECT cp.id, cp.amount, cp.status, cp.receipt_number, cp.payment_method, cp.reviewed_at
+         FROM contribution_payments cp
+         WHERE cp.contribution_id = c.id
+         ORDER BY cp.submitted_at DESC LIMIT 1
+       ) p ON TRUE
+       WHERE e.society_id = $1 AND ($2::uuid IS NULL OR e.id = $2)
+       ORDER BY e.event_date DESC, w.code, f.flat_number`,
+      [societyId, eventId || null],
+    );
+    return result.rows;
+  }
+
+  async receipt(societyId: string, paymentId: string, actorUserId: string, treasurerAccess = false) {
+    const result = await this.pool.query(
+      `SELECT p.id, p.receipt_number AS "receiptNumber", p.amount,
+              p.payment_method AS "paymentMethod",
+              p.transaction_reference AS "transactionReference",
+              p.reviewed_at AS "paidAt", p.review_note AS "reviewNote",
+              e.title AS "eventTitle", e.event_date AS "eventDate",
+              s.name AS "societyName", w.code AS "wingCode", f.flat_number AS "flatNumber",
+              payer.full_name AS "payerName", reviewer.full_name AS "approvedBy"
+       FROM contribution_payments p
+       JOIN event_flat_contributions c ON c.id = p.contribution_id
+       JOIN society_events e ON e.id = c.event_id
+       JOIN societies s ON s.id = p.society_id
+       JOIN flats f ON f.id = c.flat_id
+       JOIN wings w ON w.id = f.wing_id
+       JOIN users payer ON payer.id = p.submitted_by_user_id
+       LEFT JOIN users reviewer ON reviewer.id = p.reviewed_by_user_id
+       WHERE p.id = $1 AND p.society_id = $2 AND p.status = 'approved'
+         AND ($3::boolean = TRUE OR p.submitted_by_user_id = $4)`,
+      [paymentId, societyId, treasurerAccess, actorUserId],
+    );
+    if (!result.rows[0]) throw new NotFoundException('Approved receipt not found or access denied');
+    return result.rows[0];
+  }
+
   async decide(
     societyId: string, paymentId: string, actorUserId: string,
     dto: { status: 'approved' | 'rejected'; reviewNote?: string },
