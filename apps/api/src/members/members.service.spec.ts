@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Pool } from 'pg';
 import { MembersService } from './members.service';
 
@@ -61,11 +61,7 @@ describe('MembersService profile updates', () => {
     expect(client.query).toHaveBeenCalledWith('ROLLBACK');
     expect(client.release).toHaveBeenCalled();
   });
-
-  it('lists members of a flat only inside the requested society', async () => {
-    pool = undefined as never;
-  });
-
+\n
   it('creates a pending membership for an existing member in the same society', async () => {
     client.query
       .mockResolvedValueOnce({ rows: [] })
