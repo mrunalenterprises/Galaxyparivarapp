@@ -65,3 +65,13 @@ Apply `database/migrations/006_event_management.sql` after migration 005.
 - `POST /api/v1/societies/:societyId/events/:eventId/publish` — publish a draft and snapshot active flats' per-event contribution obligations and approved active members' participation (`events.manage`).
 
 New events default to all-member participation. Contribution is configured per flat for each event; this module records obligations only and does not mark payments as received. Payment approval and receipts remain in the Treasurer/payment module. Publishing is transactional and writes an audit record.
+
+
+## Contribution payments and Treasurer approval
+Apply `database/migrations/007_payment_management.sql` after migration 006. Grant `payments.submit` to member roles and `payments.verify` to the Treasurer role using the society's role-permission administration process.
+
+- `POST /api/v1/societies/:societyId/contributions/:contributionId/payments` — submit an exact-amount UPI, cash or bank-transfer payment with optional reference/proof (`payments.submit`). UPI submissions require a transaction reference or proof URL.
+- `GET /api/v1/societies/:societyId/payments?status=pending` — Treasurer payment queue; status may be pending, approved or rejected (`payments.verify`).
+- `PATCH /api/v1/societies/:societyId/payments/:paymentId/decision` — approve or reject with an optional note (`payments.verify`).
+
+Approval marks the associated event-flat contribution as paid and generates a receipt reference. Rejection leaves the contribution unpaid. This is a manual verification workflow; no UPI gateway or automatic bank verification is connected. Receipt references are not yet downloadable PDF receipts.
