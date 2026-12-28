@@ -38,7 +38,7 @@ export default function LoginPage() {
 
     setBusy(true);
     try {
-      const response = await fetch(\`\${apiUrl}/api/v1/auth/login\`, {
+      const response = await fetch(apiUrl + "/api/v1/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mobileNumber: normalizedMobile, password }),
