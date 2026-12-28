@@ -10,7 +10,7 @@ describe('EventsService', () => {
   beforeEach(() => {
     client = { query: jest.fn(), release: jest.fn() };
     pool = { connect: jest.fn().mockResolvedValue(client), query: jest.fn() };
-    service = new EventsService(pool as unknown as Pool, {} as never);
+    service = new EventsService(pool as unknown as Pool, { sendToSociety: jest.fn() } as never);
   });
 
   it('creates a draft event with per-flat contribution and audit log', async () => {
