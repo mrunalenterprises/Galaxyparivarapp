@@ -342,7 +342,7 @@ class ContributionsPage extends StatelessWidget {
       final status=c['contributionStatus']?.toString()??'pending';
       final paymentStatus=c['latestPaymentStatus']?.toString();
       final id=c['contributionId']?.toString()??'';
-      return Card(color:widget.focusVisitorId==id?Theme.of(context).colorScheme.primaryContainer:null,margin:const EdgeInsets.only(bottom:12),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      return Card(margin:const EdgeInsets.only(bottom:12),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Row(children:[Expanded(child:Text(c['eventTitle']?.toString()??'कार्यक्रम',style:const TextStyle(fontWeight:FontWeight.w700,fontSize:16))),Chip(label:Text(status=='paid'?'भरले':status=='waived'?'माफ':'बाकी'))]),
         const SizedBox(height:6),
         Text('Flat '+(c['flatNumber']?.toString()??'-')+' • '+(c['wingCode']?.toString()??'')),
@@ -506,7 +506,7 @@ class _OwnerVisitorApprovalsPageState extends State<OwnerVisitorApprovalsPage> {
     else if(visitors.isEmpty)const EmptyState(message:'सध्या कोणतीही Visitor Approval Request नाही.')
     else ...visitors.map((item){
       final v=Map<String,dynamic>.from(item as Map);final id=v['id'].toString();
-      return Card(margin:const EdgeInsets.only(bottom:12),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      return Card(color:widget.focusVisitorId==id?Theme.of(context).colorScheme.primaryContainer:null,margin:const EdgeInsets.only(bottom:12),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Row(children:[const Icon(Icons.doorbell_outlined,color:Color(0xFF3157A4)),const SizedBox(width:8),Expanded(child:Text(v['visitorName']?.toString()??'Visitor',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17))),const Chip(label:Text('Approval'))]),
         const SizedBox(height:6),Text('तुमचा Flat: '+(v['wingCode']?.toString()??'')+'-'+(v['flatNumber']?.toString()??'')),
         Text('Visitor Type: '+(v['visitorType']?.toString()??'guest')),
