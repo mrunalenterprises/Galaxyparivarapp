@@ -7,6 +7,7 @@ import { CreateMemberDto } from './dto/create-member.dto';
 import { CreateMembershipDto } from './dto/create-membership.dto';
 import { UpdateMemberDto } from './dto/update-member.dto';
 import { DecideMembershipDto } from './dto/decide-membership.dto';
+import { LinkMemberAccountDto } from './dto/link-member-account.dto';
 import { MembersService } from './members.service';
 
 interface AuthRequest extends Request { user: { sub: string }; }
@@ -15,6 +16,19 @@ interface AuthRequest extends Request { user: { sub: string }; }
 @UseGuards(JwtAuthGuard, PermissionGuard)
 export class MembersController {
   constructor(private readonly members: MembersService) {}
+
+  @Get('members/me/profile')
+  @RequirePermission('members.profile.read')
+  myProfile(@Param('societyId') societyId: string, @Req() request: AuthRequest) {
+    return this.members.getMyProfile(societyId, request.user.sub);
+  }
+
+  @Post('members/:memberId/link-account')
+  @RequirePermission('members.manage')
+  linkAccount(@Param('societyId') societyId: string, @Param('memberId') memberId: string,
+    @Req() request: AuthRequest, @Body() dto: LinkMemberAccountDto) {
+    return this.members.linkLoginAccount(societyId, memberId, dto.userId, request.user.sub);
+  }
 
   @Get('members')
   @RequirePermission('members.read')
