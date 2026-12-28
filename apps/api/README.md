@@ -164,3 +164,10 @@ QR check-in requires a single-use owner-issued token and an entry photo in the s
 - `GET /api/v1/societies/:societyId/security/visitors?from=YYYY-MM-DD&to=YYYY-MM-DD&status=pending&wingId=<uuid>&flatId=<uuid>` filters visitor history by registration date, status, wing and flat. Date and status filters are optional.
 - `GET /api/v1/societies/:societyId/security/visitors/reports/daily?date=YYYY-MM-DD` returns daily totals, owner-approval counts, current-inside count, entries and exits. Date defaults to today.
 - `GET /api/v1/societies/:societyId/security/visitors/export?from=...&to=...&status=...` downloads an Excel-compatible UTF-8 CSV (up to 5,000 records) with visitor, flat, approval and gate timestamps. Requires `security.visitors.read`.
+
+### Visitor security audit and suspicious activity
+
+- `GET /api/v1/societies/:societyId/security/visitors/audit?from=YYYY-MM-DD&to=YYYY-MM-DD` returns up to 500 visitor audit events and review alerts. Requires `security.visitors.audit.read` (Chairman, Secretary, Treasurer, Committee Member and Super Admin roles).
+- The review signals include 3+ registrations from the same visitor mobile in 24 hours, 3+ denied visitor requests for a flat in 24 hours, and rejected QR scan attempts. These are investigation signals, not automatic findings of misconduct.
+- Invalid, expired, reused or unapproved QR pass attempts are recorded without storing the QR token.
+- Apply migration `016_visitor_security_audit.sql` before enabling the endpoint.
