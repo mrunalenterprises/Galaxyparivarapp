@@ -4,6 +4,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionGuard } from '../auth/permission.guard';
 import { RequirePermission } from '../auth/require-permission.decorator';
 import { CreateMemberDto } from './dto/create-member.dto';
+import { CreateMembershipDto } from './dto/create-membership.dto';
 import { UpdateMemberDto } from './dto/update-member.dto';
 import { DecideMembershipDto } from './dto/decide-membership.dto';
 import { MembersService } from './members.service';
@@ -25,6 +26,25 @@ export class MembersController {
   @RequirePermission('members.read')
   listPendingMemberships(@Param('societyId') societyId: string) {
     return this.members.listPendingMemberships(societyId);
+  }
+
+  @Get('flats/:flatId/members')
+  @RequirePermission('members.read')
+  listFlatMembers(
+    @Param('societyId') societyId: string,
+    @Param('flatId') flatId: string,
+  ) {
+    return this.members.listFlatMembers(societyId, flatId);
+  }
+
+  @Post('memberships')
+  @RequirePermission('members.manage')
+  createMembership(
+    @Param('societyId') societyId: string,
+    @Req() request: AuthRequest,
+    @Body() dto: CreateMembershipDto,
+  ) {
+    return this.members.createMembership(societyId, request.user.sub, dto);
   }
 
   @Post('members')
