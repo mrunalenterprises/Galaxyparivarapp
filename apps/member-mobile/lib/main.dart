@@ -205,7 +205,7 @@ class _GateVisitorPageState extends State<GateVisitorPage> {
       const Padding(padding:EdgeInsets.all(12),child:Text('Visitor QR Scan',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold))),
       Expanded(child:MobileScanner(onDetect:(capture){
         if(handled)return;
-        final value=capture.barcodes.firstOrNull?.rawValue;
+        final value=capture.barcodes.isNotEmpty?capture.barcodes.first.rawValue:null;
         if(value!=null&&value.isNotEmpty){handled=true;scanned=value;Navigator.pop(dialogContext);}
       })),
       TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Cancel')),
@@ -215,6 +215,9 @@ class _GateVisitorPageState extends State<GateVisitorPage> {
     if(parts.length!=2){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Invalid QR Pass')));return;}
     setState(()=>busy=true);
     try {
+      final entryPhoto=await _capturePhoto();
+      if(entryPhoto==null)return;
+      await widget.api.uploadVisitorPhoto(widget.societyId,parts[0],'entry',entryPhoto);
       await widget.api.post('/societies/'+widget.societyId+'/security/visitors/'+parts[0]+'/qr-check-in',{'token':parts[1]});
       await load();
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('QR Verified — Visitor Check-In पूर्ण.')));
@@ -277,7 +280,6 @@ class _GateVisitorPageState extends State<GateVisitorPage> {
         if(v['mobileNumber']!=null)Text('Mobile: '+v['mobileNumber'].toString()),
         if((v['photoTypes'] as List? ?? []).isNotEmpty)Wrap(spacing:6,children:(v['photoTypes'] as List).map((p)=>ActionChip(avatar:const Icon(Icons.photo,size:16),label:Text(p.toString().toUpperCase()),onPressed:()=>viewPhoto(id,p.toString()))).toList()),
         const SizedBox(height:8),Row(children:[Chip(label:Text(status.toUpperCase())),const Spacer(),
-          if(status=='approved')FilledButton.icon(onPressed:busy?null:()=>act(id,'check-in'),icon:const Icon(Icons.login),label:const Text('Check In')),
           if(status=='checked_in')FilledButton.icon(onPressed:busy?null:()=>act(id,'check-out'),icon:const Icon(Icons.logout),label:const Text('Check Out')),
         ]),
       ])));
