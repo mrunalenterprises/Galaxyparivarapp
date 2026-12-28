@@ -16,7 +16,7 @@ import { JwtAuthGuard } from './jwt-auth.guard';
         }
         return {
           secret,
-          signOptions: { expiresIn: config.get<string>('JWT_ACCESS_TTL') ?? '15m' },
+          signOptions: { expiresIn: '15m' },
         };
       },
     }),
