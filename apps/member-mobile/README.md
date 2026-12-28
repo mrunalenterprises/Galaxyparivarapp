@@ -7,9 +7,11 @@ Android-first Flutter member app foundation connected to the shared NestJS API.
 - JWT stored with `flutter_secure_storage`; logout clears the token.
 - Society ID entry because the current API has no society-discovery endpoint.
 - Member dashboard, published notices, member profile and active flat memberships.
+- Pooja / event list from the society events API.
+- Personal flat-wise event contributions, payment declaration (UPI reference, cash or bank transfer), Treasurer-pending state and approved receipt detail view.
 - Loading, retry, pull-to-refresh and API error states.
 
-OTP login is not implemented: the current API supports password authentication only. The app does not claim otherwise.
+OTP login is not implemented: the current API supports password authentication only. UPI gateway processing, automatic bank verification and downloadable PDF receipts are not implemented. The member payment screen records a payment declaration for Treasurer review.
 
 ## Run
 ```bash
@@ -21,6 +23,7 @@ For a physical Android device, replace the host with the API server's reachable 
 ## Requirements
 - Active API user with valid mobile number and password.
 - Society UUID supplied by the society administrator.
-- An administrator must link the member record to the matching login account; otherwise the profile endpoint returns not found.
+- An administrator must link the member record to the matching login account.
+- Member role must have `payments.submit`, `announcements.read`, `events.read` and `members.profile.read` permissions as applicable.
 
 No production API URL, credentials, signing keys, or database secrets are committed. The app has not been deployed or published.
