@@ -189,9 +189,9 @@ export class SecurityService {
   }
 
   async checkInWithQr(societyId:string,visitorId:string,actorUserId:string,token:string,mimeType:string,photoData:Buffer) {
-    if(!/^[a-f0-9]{64}$/.test(token)) throw new ConflictException('Invalid visitor QR pass');
-    if(!['image/jpeg','image/png','image/webp'].includes(mimeType)) throw new ConflictException('Unsupported entry photo type');
-    if(!photoData?.length||photoData.length>5*1024*1024) throw new ConflictException('Entry photo is required and must be 5 MB or smaller');
+    if(!/^[a-f0-9]{64}$/.test(token)) { await this.audit(societyId,actorUserId,'visitor.qr_rejected',visitorId,{reason:'invalid_token_format'}); throw new ConflictException('Invalid visitor QR pass'); }
+    if(!['image/jpeg','image/png','image/webp'].includes(mimeType)) { await this.audit(societyId,actorUserId,'visitor.qr_rejected',visitorId,{reason:'unsupported_photo_type'}); throw new ConflictException('Unsupported entry photo type'); }
+    if(!photoData?.length||photoData.length>5*1024*1024) { await this.audit(societyId,actorUserId,'visitor.qr_rejected',visitorId,{reason:'invalid_entry_photo'}); throw new ConflictException('Entry photo is required and must be 5 MB or smaller'); }
     const tokenHash=createHash('sha256').update(token).digest('hex');
     const client=await this.pool.connect();
     try {
@@ -222,6 +222,7 @@ export class SecurityService {
       return result.rows[0];
     } catch(error) {
       await client.query('ROLLBACK');
+      try { await this.audit(societyId,actorUserId,'visitor.qr_rejected',visitorId,{reason:'pass_invalid_expired_reused_or_unapproved'}); } catch { /* preserve the original gate error */ }
       throw error;
     } finally {
       client.release();
