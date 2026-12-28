@@ -84,3 +84,18 @@ Approval marks the associated event-flat contribution as paid and generates a re
 - `GET /api/v1/societies/:societyId/payments/:paymentId/receipt` — approved receipt details for Treasurer/finance reviewer (`payments.verify`).
 
 Receipt endpoint currently returns structured receipt details for display/printing by a client. It does not yet generate a downloadable PDF file. Financial dashboard values are derived from contribution obligations and approved payment state; no accounting export or bank reconciliation is implemented.
+
+
+## Society communications, complaints and suggestions
+Apply `database/migrations/008_community_communications.sql` after migration 007. Assign `announcements.read` to members, `announcements.manage` to committee/admin roles, `complaints.read` to members, `complaints.manage` to the committee, and `notifications.read` to member roles.
+
+- `GET /api/v1/societies/:societyId/announcements` — published society notices, with urgent/important items prioritized (`announcements.read`).
+- `POST /api/v1/societies/:societyId/announcements` — publish or save a draft notice (`announcements.manage`).
+- `POST /api/v1/societies/:societyId/feedback` — submit a complaint or suggestion (`complaints.read`).
+- `GET /api/v1/societies/:societyId/my/feedback` — view own submissions and their status (`complaints.read`).
+- `GET /api/v1/societies/:societyId/feedback?status=open` — committee feedback queue (`complaints.manage`).
+- `PATCH /api/v1/societies/:societyId/feedback/:feedbackId/decision` — move feedback to in-progress, resolved or rejected and send an in-app notification to its submitter (`complaints.manage`).
+- `GET /api/v1/societies/:societyId/notifications` — current user's inbox (`notifications.read`).
+- `PATCH /api/v1/societies/:societyId/notifications/:notificationId/read` — mark own notification read (`notifications.read`).
+
+Publishing an announcement creates in-app notifications for users assigned roles in that society. Feedback updates notify the submitting user. This is an in-app notification inbox only; push notifications, SMS and WhatsApp delivery are not connected.
