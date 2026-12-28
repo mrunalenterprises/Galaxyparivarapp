@@ -146,7 +146,7 @@ class GateGuardShell extends StatefulWidget {
 class _GateGuardShellState extends State<GateGuardShell> {
   String? societyId; bool loading=true; String? error;
   @override void initState(){super.initState();_loadSociety();}
-  Future<void> _loadSociety() async {final id=await widget.api.storage.read(key:'societyId');if(!mounted)return;setState(()=>{societyId=id,loading=false});}
+  Future<void> _loadSociety() async {final id=await widget.api.storage.read(key:'societyId');if(!mounted)return;setState(() { societyId=id; loading=false; });}
   @override Widget build(BuildContext context)=>Scaffold(
     appBar:AppBar(title:const Text('Gate Security'),actions:[IconButton(onPressed:widget.onLogout,icon:const Icon(Icons.logout),tooltip:'Logout')]),
     body:loading?const Center(child:CircularProgressIndicator()):societyId==null?const Center(child:Text('Society ID उपलब्ध नाही')):GateVisitorPage(api:widget.api,societyId:societyId!),
