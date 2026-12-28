@@ -64,9 +64,14 @@ export class SecurityController {
 
   @Post(':visitorId/qr-check-in')
   @RequirePermission('security.visitors.qr.scan')
-  qrCheckIn(@Param('societyId') societyId:string,@Param('visitorId') visitorId:string,@Req() req:AuthRequest,@Body() body:{token?:string}) {
+  @UseInterceptors(FileInterceptor('photo',{limits:{fileSize:5*1024*1024},fileFilter:(_req,file,cb)=>{
+    const allowed=['image/jpeg','image/png','image/webp'];
+    cb(allowed.includes(file.mimetype)?null:new BadRequestException('Only JPG, PNG or WebP photos are allowed'),allowed.includes(file.mimetype));
+  }}))
+  qrCheckIn(@Param('societyId') societyId:string,@Param('visitorId') visitorId:string,@Req() req:AuthRequest,@Body() body:{token?:string},@UploadedFile() file:any) {
     if(typeof body?.token!=='string') throw new BadRequestException('QR token is required');
-    return this.security.checkInWithQr(societyId,visitorId,req.user.sub,body.token);
+    if(!file?.buffer) throw new BadRequestException('Entry photo is required');
+    return this.security.checkInWithQr(societyId,visitorId,req.user.sub,body.token,file.mimetype,file.buffer);
   }
 
   @Post(':visitorId/check-out')
