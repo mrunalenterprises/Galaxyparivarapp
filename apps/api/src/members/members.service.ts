@@ -176,4 +176,75 @@ export class MembersService {
       client.release();
     }
   }
+
+  async listFlatMembers(societyId: string, flatId: string) {
+    const result = await this.pool.query(
+      `SELECT fm.id AS "membershipId", fm.relationship,
+              fm.family_relation AS "familyRelation", fm.status,
+              fm.created_at AS "joinedAt",
+              m.id AS "memberId", m.full_name AS "fullName",
+              m.mobile_number AS "mobileNumber", m.email
+       FROM flat_memberships fm
+       JOIN members m ON m.id = fm.member_id
+       JOIN flats f ON f.id = fm.flat_id
+       JOIN wings w ON w.id = f.wing_id
+       WHERE fm.flat_id = $1 AND f.society_id = $2
+         AND w.society_id = $2
+       ORDER BY CASE fm.relationship WHEN 'owner' THEN 0 WHEN 'tenant' THEN 1 ELSE 2 END,
+                m.full_name ASC`,
+      [flatId, societyId],
+    );
+    return result.rows;
+  }
+
+  async createMembership(
+    societyId: string, actorUserId: string,
+    dto: { flatId: string; memberId: string; relationship: 'owner' | 'tenant' | 'family'; familyRelation?: string },
+  ) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const valid = await client.query(
+        `SELECT f.id
+         FROM flats f
+         JOIN wings w ON w.id = f.wing_id
+         JOIN members m ON m.id = $3 AND m.society_id = $2
+         WHERE f.id = $1 AND f.society_id = $2
+           AND f.is_active = TRUE AND w.is_active = TRUE`,
+        [dto.flatId, societyId, dto.memberId],
+      );
+      if (!valid.rows[0]) {
+        throw new NotFoundException('Active flat or member not found in this society');
+      }
+
+      const inserted = await client.query(
+        `INSERT INTO flat_memberships(flat_id, member_id, relationship, family_relation)
+         VALUES ($1, $2, $3, $4)
+         RETURNING id, flat_id AS "flatId", member_id AS "memberId",
+                   relationship, family_relation AS "familyRelation", status,
+                   created_at AS "createdAt"`,
+        [dto.flatId, dto.memberId, dto.relationship, dto.familyRelation?.trim() || null],
+      );
+      const membership = inserted.rows[0];
+      await client.query(
+        `INSERT INTO audit_logs(society_id, actor_user_id, action, entity_type, entity_id, details)
+         VALUES ($1, $2, 'membership.created', 'flat_membership', $3, $4::jsonb)`,
+        [societyId, actorUserId, membership.id, JSON.stringify({
+          flatId: dto.flatId, memberId: dto.memberId,
+          relationship: dto.relationship, status: membership.status,
+        })],
+      );
+      await client.query('COMMIT');
+      return membership;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      if ((error as { code?: string }).code === '23505') {
+        throw new ConflictException('This member is already linked to this flat');
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
 }
