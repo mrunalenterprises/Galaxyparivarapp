@@ -10,6 +10,9 @@ Android-first Flutter member app foundation connected to the shared NestJS API.
 - Pooja / event list from the society events API.
 - Personal flat-wise event contributions, payment declaration (UPI reference, cash or bank transfer), Treasurer-pending state and approved receipt detail view.
 - Loading, retry, pull-to-refresh and API error states.
+- Community area with published notices, personal notifications and mark-as-read.
+- Member complaints and suggestions submission, personal history and committee response/status display.
+- Society Gallery screen placeholder. A secure media-storage/upload backend and gallery APIs are not yet available, so photo/video upload and browsing are not represented as working features.
 
 OTP login is not implemented: the current API supports password authentication only. UPI gateway processing, automatic bank verification and downloadable PDF receipts are not implemented. The member payment screen records a payment declaration for Treasurer review.
 
