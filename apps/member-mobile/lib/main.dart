@@ -66,11 +66,19 @@ class ApiClient {
   }
 }
 
-void _openVisitorFromPush(ApiClient api,String societyId,String entityType,String entityId) {
+Future<void> _openVisitorFromPush(ApiClient api,String societyId,String entityType,String entityId) async {
   if(entityType!='society_visitor') return;
+  final roles=await api.storage.read(key:'userRoles')??'';
   final navigator=appNavigatorKey.currentState;
   if(navigator==null) return;
-  navigator.push(MaterialPageRoute(builder:(_)=>OwnerVisitorApprovalsPage(api:api,societyId:societyId,focusVisitorId:entityId)));
+  if(roles.split(',').contains('security_guard')) {
+    navigator.push(MaterialPageRoute(builder:(_)=>Scaffold(
+      appBar:AppBar(title:const Text('Gate Security')),
+      body:GateVisitorPage(api:api,societyId:societyId),
+    )));
+  } else {
+    navigator.push(MaterialPageRoute(builder:(_)=>OwnerVisitorApprovalsPage(api:api,societyId:societyId,focusVisitorId:entityId)));
+  }
 }
 
 class SessionGate extends StatefulWidget {
@@ -325,7 +333,7 @@ class ContributionsPage extends StatelessWidget {
       final status=c['contributionStatus']?.toString()??'pending';
       final paymentStatus=c['latestPaymentStatus']?.toString();
       final id=c['contributionId']?.toString()??'';
-      return Card(margin:const EdgeInsets.only(bottom:12),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      return Card(color:widget.focusVisitorId==id?Theme.of(context).colorScheme.primaryContainer:null,margin:const EdgeInsets.only(bottom:12),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Row(children:[Expanded(child:Text(c['eventTitle']?.toString()??'कार्यक्रम',style:const TextStyle(fontWeight:FontWeight.w700,fontSize:16))),Chip(label:Text(status=='paid'?'भरले':status=='waived'?'माफ':'बाकी'))]),
         const SizedBox(height:6),
         Text('Flat '+(c['flatNumber']?.toString()??'-')+' • '+(c['wingCode']?.toString()??'')),
