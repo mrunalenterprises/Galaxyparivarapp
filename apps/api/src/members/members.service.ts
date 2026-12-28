@@ -247,4 +247,71 @@ export class MembersService {
     }
   }
 
+  async linkLoginAccount(societyId: string, memberId: string, userId: string, actorUserId: string) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const linked = await client.query(
+        `UPDATE members m
+         SET linked_user_id = $3, updated_at = NOW()
+         WHERE m.id = $1 AND m.society_id = $2 AND m.is_active = TRUE
+           AND EXISTS (
+             SELECT 1 FROM users u
+             WHERE u.id = $3 AND u.is_active = TRUE
+               AND u.mobile_number = m.mobile_number
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM user_roles ur
+             WHERE ur.user_id = $3 AND ur.society_id <> $2
+           )
+         RETURNING m.id, m.full_name AS "fullName", m.mobile_number AS "mobileNumber",
+                   m.linked_user_id AS "linkedUserId"`,
+        [memberId, societyId, userId],
+      );
+      if (!linked.rows[0]) {
+        throw new NotFoundException('Active member and matching active login account were not found in this society');
+      }
+      await client.query(
+        `INSERT INTO audit_logs(society_id, actor_user_id, action, entity_type, entity_id, details)
+         VALUES ($1,$2,'member.login_linked','member',$3,'{}'::jsonb)`,
+        [societyId, actorUserId, memberId],
+      );
+      await client.query('COMMIT');
+      return linked.rows[0];
+    } catch (error) {
+      await client.query('ROLLBACK');
+      if ((error as { code?: string }).code === '23505') {
+        throw new ConflictException('This login account or member is already linked');
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async getMyProfile(societyId: string, userId: string) {
+    const result = await this.pool.query(
+      `SELECT m.id AS "memberId", m.full_name AS "fullName",
+              m.mobile_number AS "mobileNumber", m.email,
+              COALESCE(
+                json_agg(json_build_object(
+                  'membershipId', fm.id, 'flatId', f.id,
+                  'flatNumber', f.flat_number, 'wingCode', w.code,
+                  'wingName', w.name, 'floorNumber', f.floor_number,
+                  'relationship', fm.relationship, 'familyRelation', fm.family_relation
+                ) ORDER BY w.sort_order, f.flat_number)
+                FILTER (WHERE fm.id IS NOT NULL), '[]'::json
+              ) AS memberships
+       FROM members m
+       LEFT JOIN flat_memberships fm ON fm.member_id = m.id AND fm.status = 'active'
+       LEFT JOIN flats f ON f.id = fm.flat_id AND f.society_id = m.society_id AND f.is_active = TRUE
+       LEFT JOIN wings w ON w.id = f.wing_id AND w.society_id = m.society_id AND w.is_active = TRUE
+       WHERE m.society_id = $1 AND m.linked_user_id = $2 AND m.is_active = TRUE
+       GROUP BY m.id`,
+      [societyId, userId],
+    );
+    if (!result.rows[0]) throw new NotFoundException('No member profile is linked to this login account');
+    return result.rows[0];
+  }
+
 }
