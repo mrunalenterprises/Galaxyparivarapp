@@ -1,10 +1,11 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Pool } from 'pg';
 import { PG_POOL } from '../database/database.constants';
+import { PushNotificationService } from '../community/push-notification.service';
 
 @Injectable()
 export class SecurityService {
-  constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
+  constructor(@Inject(PG_POOL) private readonly pool: Pool, private readonly push: PushNotificationService) {}
 
   async register(societyId: string, actorUserId: string, dto: {
     flatId: string; visitorName: string; mobileNumber?: string; purpose: string;
@@ -26,8 +27,76 @@ export class SecurityService {
         dto.purpose.trim(),dto.visitorType,dto.vehicleNumber?.trim() || null,actorUserId],
     );
     const visitor = result.rows[0];
-    await this.audit(societyId, actorUserId, 'visitor.registered', visitor.id, { flatId: dto.flatId });
-    return visitor;
+    const owners = await this.pool.query<{userId:string;fullName:string}>(
+      `SELECT DISTINCT m.linked_user_id AS "userId",m.full_name AS "fullName"
+       FROM flat_memberships fm
+       JOIN members m ON m.id=fm.member_id
+       WHERE fm.flat_id=$1 AND fm.status='active' AND fm.relationship='owner'
+         AND m.society_id=$2 AND m.is_active=TRUE AND m.linked_user_id IS NOT NULL`,
+      [dto.flatId,societyId],
+    );
+    for (const owner of owners.rows) {
+      const title = 'Visitor approval required';
+      const message = visitor.visitorName+' तुमच्या Flat मध्ये येण्यासाठी Gate वर आले आहेत. कारण: '+visitor.purpose;
+      await this.pool.query(
+        `INSERT INTO user_notifications(society_id,user_id,title,message,notification_type,entity_type,entity_id)
+         VALUES($1,$2,$3,$4,'visitor_approval','society_visitor',$5)`,
+        [societyId,owner.userId,title,message,visitor.id],
+      );
+      await this.push.sendToUser(societyId,owner.userId,title,message,'society_visitor',visitor.id);
+    }
+    await this.audit(societyId, actorUserId, 'visitor.registered', visitor.id, { flatId: dto.flatId, ownerAlerts: owners.rows.length });
+    return {...visitor, ownerAlertCount:owners.rows.length, awaitingOwnerApproval:true};
+  }
+
+  async pendingOwnerApprovals(societyId:string,userId:string) {
+    const result=await this.pool.query(
+      `SELECT v.id,v.visitor_name AS "visitorName",v.mobile_number AS "mobileNumber",
+        v.purpose,v.visitor_type AS "visitorType",v.vehicle_number AS "vehicleNumber",
+        v.created_at AS "createdAt",w.code AS "wingCode",f.flat_number AS "flatNumber"
+       FROM society_visitors v
+       JOIN flats f ON f.id=v.flat_id JOIN wings w ON w.id=f.wing_id
+       JOIN flat_memberships fm ON fm.flat_id=v.flat_id AND fm.status='active' AND fm.relationship='owner'
+       JOIN members m ON m.id=fm.member_id AND m.linked_user_id=$2 AND m.society_id=$1 AND m.is_active=TRUE
+       WHERE v.society_id=$1 AND v.status='pending'
+       ORDER BY v.created_at DESC LIMIT 100`,
+      [societyId,userId],
+    );
+    return result.rows;
+  }
+
+  async ownerDecision(societyId:string,visitorId:string,userId:string,dto:{status:'approved'|'denied';reviewNote?:string}) {
+    const result=await this.pool.query(
+      `UPDATE society_visitors v
+       SET status=$4,reviewed_by_user_id=$3,review_note=$5,updated_at=NOW()
+       WHERE v.id=$1 AND v.society_id=$2 AND v.status='pending'
+         AND EXISTS (
+           SELECT 1 FROM flat_memberships fm
+           JOIN members m ON m.id=fm.member_id
+           WHERE fm.flat_id=v.flat_id AND fm.status='active' AND fm.relationship='owner'
+             AND m.linked_user_id=$3 AND m.society_id=$2 AND m.is_active=TRUE
+         )
+       RETURNING v.id,v.flat_id AS "flatId",v.visitor_name AS "visitorName",v.status`,
+      [visitorId,societyId,userId,dto.status,dto.reviewNote?.trim()||null],
+    );
+    if(!result.rows[0]) throw new ConflictException('Visitor request is no longer pending or you are not an active linked owner of this flat');
+    await this.audit(societyId,userId,'visitor.owner_'+dto.status,visitorId,{reviewNote:dto.reviewNote||null});
+    const gateUsers=await this.pool.query<{userId:string}>(
+      `SELECT DISTINCT ur.user_id AS "userId" FROM user_roles ur
+       JOIN roles r ON r.id=ur.role_id WHERE ur.society_id=$1 AND r.code='security_guard'`,
+      [societyId],
+    );
+    const title=dto.status==='approved'?'Visitor approved by flat owner':'Visitor denied by flat owner';
+    const message=result.rows[0].visitorName+' — '+(dto.status==='approved'?'Gate check-in allowed':'Entry denied')+'.';
+    for(const guard of gateUsers.rows) {
+      await this.pool.query(
+        `INSERT INTO user_notifications(society_id,user_id,title,message,notification_type,entity_type,entity_id)
+         VALUES($1,$2,$3,$4,'visitor_status','society_visitor',$5)`,
+        [societyId,guard.userId,title,message,visitorId],
+      );
+      await this.push.sendToUser(societyId,guard.userId,title,message,'society_visitor',visitorId);
+    }
+    return result.rows[0];
   }
 
   async list(societyId: string, status?: string) {
@@ -50,18 +119,6 @@ export class SecurityService {
       [societyId,valid],
     );
     return result.rows;
-  }
-
-  async decide(societyId: string, visitorId: string, actorUserId: string, dto: {status:'approved'|'denied';reviewNote?:string}) {
-    const result = await this.pool.query(
-      `UPDATE society_visitors SET status=$3,reviewed_by_user_id=$4,review_note=$5,updated_at=NOW()
-       WHERE id=$1 AND society_id=$2 AND status='pending'
-       RETURNING id,flat_id AS "flatId",visitor_name AS "visitorName",status`,
-      [visitorId,societyId,dto.status,actorUserId,dto.reviewNote?.trim() || null],
-    );
-    if (!result.rows[0]) throw new ConflictException('Visitor not found or request already reviewed');
-    await this.audit(societyId,actorUserId,'visitor.'+dto.status,visitorId,{reviewNote:dto.reviewNote || null});
-    return result.rows[0];
   }
 
   async checkIn(societyId: string, visitorId: string, actorUserId: string) {
