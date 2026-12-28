@@ -21,8 +21,8 @@ export default function LoginPage() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
-    const normalizedMobile = mobile.replace(/[\\s-]/g, "");
-    if (!/^\\+?[0-9]{10,15}$/.test(normalizedMobile)) {
+    const normalizedMobile = mobile.replace(/[\s-]/g, "");
+    if (!/^\+?[0-9]{10,15}$/.test(normalizedMobile)) {
       setError("कृपया योग्य मोबाईल नंबर टाका.");
       return;
     }
@@ -30,7 +30,7 @@ export default function LoginPage() {
       setError("पासवर्ड किमान 8 अक्षरांचा असावा.");
       return;
     }
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL?.replace(/\\/$/, "");
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
     if (!apiUrl) {
       setError("Login API जोडलेली नाही. Admin API deployment आणि NEXT_PUBLIC_API_URL सेट करणे बाकी आहे. कृपया व्यवस्थापकाशी संपर्क करा.");
       return;
@@ -38,7 +38,7 @@ export default function LoginPage() {
 
     setBusy(true);
     try {
-      const response = await fetch(`${apiUrl}/api/v1/auth/login`, {
+      const response = await fetch(\`\${apiUrl}/api/v1/auth/login\`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mobileNumber: normalizedMobile, password }),
