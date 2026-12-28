@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionGuard } from '../auth/permission.guard';
@@ -7,6 +7,7 @@ import { CreateAnnouncementDto } from './dto/create-announcement.dto';
 import { CreateFeedbackDto } from './dto/create-feedback.dto';
 import { DecideFeedbackDto } from './dto/decide-feedback.dto';
 import { RegisterPushDeviceDto } from './dto/register-push-device.dto';
+import { UnregisterPushDeviceDto } from './dto/unregister-push-device.dto';
 import { CommunityService } from './community.service';
 interface AuthRequest extends Request { user:{sub:string}; }
 @Controller('societies/:societyId')
@@ -27,6 +28,8 @@ export class CommunityController {
  decideFeedback(@Param('societyId') id:string,@Param('feedbackId') feedbackId:string,@Req() req:AuthRequest,@Body() dto:DecideFeedbackDto){return this.community.decideFeedback(id,feedbackId,req.user.sub,dto);}
  @Post('push-devices') @RequirePermission('notifications.read')
  registerPushDevice(@Param('societyId') id:string,@Req() req:AuthRequest,@Body() dto:RegisterPushDeviceDto){return this.community.registerPushDevice(id,req.user.sub,dto);}
+ @Delete('push-devices') @RequirePermission('notifications.read')
+ unregisterPushDevice(@Param('societyId') id:string,@Req() req:AuthRequest,@Body() dto:UnregisterPushDeviceDto){return this.community.unregisterPushDevice(id,req.user.sub,dto.token);}
  @Get('notifications') @RequirePermission('notifications.read')
  notifications(@Param('societyId') id:string,@Req() req:AuthRequest){return this.community.notifications(id,req.user.sub);}
  @Patch('notifications/:notificationId/read') @RequirePermission('notifications.read')
