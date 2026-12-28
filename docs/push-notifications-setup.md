@@ -14,15 +14,18 @@ Only Firebase Cloud Messaging (FCM) push notifications and the in-app notificati
 
 If the Firebase credential is absent, the API continues to create in-app notifications and push delivery is disabled.
 
-## Remaining mobile setup
+## Flutter client integration now included
+
+The member app now includes `firebase_core` and `firebase_messaging`, requests notification permission after login, retrieves the FCM registration token, registers it with the authenticated society API, and re-registers token rotations. Existing signed-in sessions also attempt registration on app startup. Firebase initialization and registration are best-effort, so a missing Firebase native config does not block login or in-app use.
+
+## Remaining native and release setup
 
 The current repository mobile folder contains the Flutter Dart app files but does not yet contain the generated Android/iOS native project. Before real devices can receive pushes:
 
 - Create/configure the Firebase project and register the Android app using its final application ID.
 - Generate the native Flutter platform project and add the Firebase Android configuration file locally (do not commit secrets unless the chosen Firebase setup explicitly treats the file as safe public app configuration).
-- Add and initialize `firebase_core` and `firebase_messaging` in Flutter.
-- Request notification permission where required, retrieve the FCM token, and call the device registration endpoint after login.
-- Refresh/register the token when Firebase reports a token rotation.
+- Generate the Android/iOS native host folders and complete the platform-specific Firebase configuration.
+- Build and test on physical Android/iOS devices, including notification permission, foreground, background and terminated-app handling.
 - Test foreground, background and terminated-app notification handling on physical devices.
 
 Push delivery is not end-to-end until these client steps and Firebase credentials are configured. No production credentials or deployments are included in this change.
