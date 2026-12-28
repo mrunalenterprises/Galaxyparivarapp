@@ -17,6 +17,11 @@ INSERT INTO permissions(code,description) VALUES
  ('security.visitors.photos.read','View visitor and gate photos'),
  ('security.visitors.photos.manage','Upload visitor and gate photos')
 ON CONFLICT(code) DO NOTHING;
+INSERT INTO role_permissions(role_id,permission_id)
+SELECT r.id,p.id FROM roles r CROSS JOIN permissions p
+WHERE r.code='security_guard' AND p.code IN ('security.visitors.photos.read','security.visitors.photos.manage')
+ON CONFLICT (role_id,permission_id) DO NOTHING;
+
 INSERT INTO schema_migrations(version) VALUES ('014_security_visitor_photos')
 ON CONFLICT(version) DO NOTHING;
 COMMIT;
