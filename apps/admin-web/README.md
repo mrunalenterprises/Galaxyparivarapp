@@ -38,3 +38,7 @@ Set `NEXT_PUBLIC_API_BASE_URL` to the API origin plus `/api/v1`.
 - Access token is held in component memory; reloading signs the user out. Production should move authentication to secure HttpOnly cookies with CSRF protection.
 - API permissions are enforced server-side.
 - No deployment or production database changes are performed by this work.
+
+### Visitor history and reports
+
+The Security / Visitors screen supports registration-date filters, status filters, a daily summary, and an Excel-compatible CSV export. Open the downloaded CSV in Microsoft Excel. Export is limited to 5,000 matching records and uses the same access permission as visitor history.
