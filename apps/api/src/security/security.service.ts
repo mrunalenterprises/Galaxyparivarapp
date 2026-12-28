@@ -107,7 +107,8 @@ export class SecurityService {
         v.visitor_type AS "visitorType",v.vehicle_number AS "vehicleNumber",v.status,
         v.entry_at AS "entryAt",v.exit_at AS "exitAt",v.review_note AS "reviewNote",
         v.created_at AS "createdAt",creator.full_name AS "registeredBy",
-        reviewer.full_name AS "reviewedBy"
+        reviewer.full_name AS "reviewedBy",
+        ARRAY(SELECT p.photo_type FROM society_visitor_photos p WHERE p.visitor_id=v.id ORDER BY p.photo_type) AS "photoTypes"
        FROM society_visitors v
        JOIN flats f ON f.id=v.flat_id
        JOIN wings w ON w.id=f.wing_id
