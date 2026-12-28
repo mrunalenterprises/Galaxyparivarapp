@@ -26,10 +26,16 @@ export class SecurityController {
     return this.security.register(societyId,req.user.sub,dto);
   }
 
-  @Patch(':visitorId/decision')
-  @RequirePermission('security.visitors.review')
-  decide(@Param('societyId') societyId:string,@Param('visitorId') visitorId:string,@Req() req:AuthRequest,@Body() dto:DecideVisitorDto) {
-    return this.security.decide(societyId,visitorId,req.user.sub,dto);
+  @Get('my/pending-approvals')
+  @RequirePermission('security.visitors.owner.respond')
+  pendingOwnerApprovals(@Param('societyId') societyId:string,@Req() req:AuthRequest) {
+    return this.security.pendingOwnerApprovals(societyId,req.user.sub);
+  }
+
+  @Post(':visitorId/owner-decision')
+  @RequirePermission('security.visitors.owner.respond')
+  ownerDecision(@Param('societyId') societyId:string,@Param('visitorId') visitorId:string,@Req() req:AuthRequest,@Body() dto:DecideVisitorDto) {
+    return this.security.ownerDecision(societyId,visitorId,req.user.sub,dto);
   }
 
   @Post(':visitorId/check-in')
