@@ -13,6 +13,7 @@ Android-first Flutter member app foundation connected to the shared NestJS API.
 - Community area with published notices, personal notifications and mark-as-read.
 - Firebase Cloud Messaging client bootstrap, notification permission request, device-token registration after login, and token-refresh registration. Missing Firebase native configuration does not block member login.
 - Member complaints and suggestions submission, personal history and committee response/status display.
+- Role-based Security Guard mode with visitor queue, status filters, and gate check-in / check-out actions. Assign the `security_guard` role to a user in the society to open this restricted screen.
 - Society Gallery screen placeholder. A secure media-storage/upload backend and gallery APIs are not yet available, so photo/video upload and browsing are not represented as working features.
 
 OTP login is not implemented: the current API supports password authentication only. UPI gateway processing, automatic bank verification and downloadable PDF receipts are not implemented. The member payment screen records a payment declaration for Treasurer review.
@@ -33,3 +34,8 @@ For a physical Android device, replace the host with the API server's reachable 
 Push notification setup requires the native Flutter Android/iOS project files, a Firebase project, platform app configuration, and secure API FCM service-account configuration. The repository currently contains the Dart app scaffold but no generated `android/` or `ios/` directories, so a device build and end-to-end push test are not yet possible. The app will gracefully continue without push until Firebase native configuration is added. SMS and WhatsApp integrations are intentionally excluded.
 
 No production API URL, credentials, signing keys, or database secrets are committed. The app has not been deployed or published.
+
+
+## Security Guard mode
+
+Apply `database/migrations/011_security_visitors.sql` and then `database/migrations/012_security_guard_role.sql` in a development database. Migration 012 creates a least-privilege `security_guard` role per existing society and grants only visitor read/manage permissions. A society administrator must assign that role to the intended guard user through the secured role administration process. On login, the Flutter app opens the Gate Security screen for users with this role; other users continue to see the member app. The guard screen supports Pending, Approved, Inside Society, Checked Out and Denied filters, plus check-in/check-out actions. It does not expose payment, member or committee features.
