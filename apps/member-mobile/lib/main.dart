@@ -175,7 +175,7 @@ class _GateVisitorPageState extends State<GateVisitorPage> {
   bool loading=true,busy=false; String filter='pending',error=''; List<dynamic> rows=[]; Timer? _refreshTimer;
   @override void initState(){super.initState();load();_refreshTimer=Timer.periodic(const Duration(seconds:8),(_)=>load(silent:true));}
   @override void dispose(){_refreshTimer?.cancel();super.dispose();}
-  Future<void> load({bool silent=false}) async {if(!silent&&mounted)setState(()=>loading=true);try{final d=await widget.api.get('/societies/'+widget.societyId+'/security/visitors?status='+filter);if(mounted)setState(()=>{rows=d is List?d:[],error=''});}catch(e){if(mounted&&!silent)setState(()=>error=widget.api.error(e));}finally{if(mounted&&!silent)setState(()=>loading=false);}}
+  Future<void> load({bool silent=false}) async {if(!silent&&mounted)setState(()=>loading=true);try{final d=await widget.api.get('/societies/'+widget.societyId+'/security/visitors?status='+filter);if(mounted)setState(() { rows=d is List?d:[]; error=''; });}catch(e){if(mounted&&!silent)setState(()=>error=widget.api.error(e));}finally{if(mounted&&!silent)setState(()=>loading=false);}}
   Future<void> act(String id,String action) async {setState(()=>busy=true);try{await widget.api.post('/societies/'+widget.societyId+'/security/visitors/'+id+'/'+action,{});await load();}catch(e){setState(()=>error=widget.api.error(e));}finally{if(mounted)setState(()=>busy=false);}}
   Future<void> registerVisitor() async {
     final wingsData=await widget.api.get('/societies/'+widget.societyId+'/wings');
