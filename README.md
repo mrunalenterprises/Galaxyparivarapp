@@ -3,10 +3,10 @@
 Society management platform for an Android member app and a web admin panel.
 
 ## Product scope
-- Android Member App: Flutter (planned)
-- Admin Panel: Next.js + TypeScript (planned)
-- Backend: NestJS REST API
+- Admin Panel: Next.js + TypeScript (apps/admin)
+- Backend: NestJS REST API (apps/api)
 - Database: PostgreSQL
+- Android Member App: Flutter (planned)
 - Notifications: Firebase Cloud Messaging (planned)
 - Languages: Marathi and English
 
@@ -19,17 +19,28 @@ Society management platform for an Android member app and a web admin panel.
 6. Announcements, notifications, complaints, suggestions and gallery
 7. Immutable financial history and audit logs
 
-## Current repository layout
-- `backend` — NestJS API scaffold and member endpoints
-- `database/migrations` — ordered PostgreSQL schema migrations (001–006)
-- `docs` — product and engineering documentation (to be expanded)
+## Repository layout
+- apps/admin — Next.js admin panel (initial dashboard and login UI)
+- apps/api — NestJS REST API
+- database/migrations — ordered PostgreSQL migrations (001–006)
+- docs — product and engineering documentation
 
-## Local backend setup
-1. Install Node.js 20+ and PostgreSQL 15+.
-2. Copy the API environment example to the API environment file and set a development `DATABASE_URL` plus a random `JWT_ACCESS_SECRET` of at least 32 characters.
-3. Apply `database/migrations/001` through `006` in numeric order to a development database.
-4. From `backend`, run `npm install`, then `npm run start:dev`.
-5. Check `GET /api/v1/health`.
+## Admin panel
+From apps/admin:
+1. Install Node.js 20.9+.
+2. Run npm install.
+3. Run npm run dev.
+4. Open http://localhost:3001.
+
+The dashboard currently uses placeholder values. Login is intentionally disabled until the API authentication flow and first Super Admin bootstrap are connected.
+
+## Backend setup
+From apps/api:
+1. Install Node.js 20.9+ and PostgreSQL 15+.
+2. Copy .env.example to .env and set a development DATABASE_URL plus a random JWT_ACCESS_SECRET of at least 32 characters.
+3. Apply database/migrations/001 through 006 in numeric order to a development database.
+4. Run npm install, then npm run start:dev.
+5. Check GET /api/v1/health.
 
 ## Security and deployment status
-The current member endpoints are development scaffolding and are **not yet protected by authentication/role guards**. Do not expose this API publicly or use real member data until those controls and tests are implemented. Development uses demo data only. No production deployment, live payment activation, or production data changes are authorized. Never commit secrets, credentials, personal data, or payment keys.
+The admin UI is a visual scaffold; it is not connected to live society data yet. Do not expose the API publicly or use real member data until authentication, role enforcement, migration verification and automated tests are completed. No production deployment, live payment activation, or production data changes are authorized. Never commit secrets, credentials, personal data, or payment keys.
