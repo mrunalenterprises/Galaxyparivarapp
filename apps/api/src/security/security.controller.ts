@@ -130,7 +130,7 @@ export class SecurityController {
   }
 
   @Get('shifts')
-  @RequirePermission('security.shifts.read')
+  @RequirePermission('security.shifts.manage')
   shifts(@Param('societyId') societyId:string) {
     return this.security.listShifts(societyId);
   }
