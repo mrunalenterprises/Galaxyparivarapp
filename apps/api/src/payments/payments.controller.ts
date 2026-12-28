@@ -14,6 +14,12 @@ interface AuthRequest extends Request { user: { sub: string }; }
 export class PaymentsController {
   constructor(private readonly payments: PaymentsService) {}
 
+  @Get('my/contributions')
+  @RequirePermission('payments.submit')
+  myContributions(@Param('societyId') societyId: string, @Req() request: AuthRequest) {
+    return this.payments.myContributions(societyId, request.user.sub);
+  }
+
   @Post('contributions/:contributionId/payments')
   @RequirePermission('payments.submit')
   submit(
