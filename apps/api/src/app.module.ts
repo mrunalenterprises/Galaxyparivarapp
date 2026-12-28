@@ -4,6 +4,7 @@ import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
 import { AuthModule } from './auth/auth.module';
 import { SocietyModule } from './society/society.module';
+import { VisitorsModule } from './visitors/visitors.module';
 
 @Module({
   imports: [
@@ -12,6 +13,7 @@ import { SocietyModule } from './society/society.module';
     HealthModule,
     AuthModule,
     SocietyModule,
+    VisitorsModule,
   ],
 })
 export class AppModule {}
