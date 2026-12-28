@@ -152,3 +152,7 @@ Permissions added: `security.visitors.read`, `security.visitors.manage`, `securi
 
 ### Visitor photo evidence
 Migration `014_security_visitor_photos.sql` adds private PostgreSQL-backed photo evidence. Security guards can upload JPG/PNG/WebP images (maximum 5 MB) using `POST /societies/:societyId/security/visitors/:visitorId/photos/:photoType`, where `photoType` is `visitor`, `vehicle`, `entry`, or `exit`. Authenticated retrieval is `GET` on the same path. Entry evidence is accepted only after flat-owner approval; exit evidence only while the visitor is checked in. No public photo URLs are exposed.
+
+
+### Visitor QR Pass (migration 015)
+After flat-owner approval, the API issues a cryptographically random, single-use QR pass valid for 24 hours. The pass token is returned once in the owner approval response and should be displayed as a QR code by the owner app. Gate staff scan it using `POST /societies/:societyId/security/visitors/:visitorId/qr-check-in` with `{token}`. The API stores only the SHA-256 token hash, atomically redeems the pass, and checks the visitor in. Direct check-in is no longer exposed; the gate app captures and uploads entry evidence before QR redemption. Rejected, expired, or previously redeemed passes fail.
