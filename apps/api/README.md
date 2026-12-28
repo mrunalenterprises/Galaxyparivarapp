@@ -102,7 +102,8 @@ Publishing an announcement creates in-app notifications for users assigned roles
 
 
 ## Society and member dashboards
+Apply `database/migrations/009_member_account_linking.sql` after migration 008. A controlled committee/admin action links an active member to an active login account only when their mobile numbers match; the database prevents duplicate links.
 - GET /api/v1/societies/:societyId/dashboard/admin — consolidated society overview with active wings/flats, active members, pending memberships, event totals, contribution due/paid/outstanding totals, pending payment approvals, open feedback and published notices (ledger.read).
 - GET /api/v1/societies/:societyId/dashboard/member — personal inbox summary with unread notifications, published notice count and the signed-in user's complaint/suggestion status totals (notifications.read).
 
-Dashboard totals use society-scoped queries and independent aggregates to avoid multiplying financial totals across joined tables. The current member schema does not yet link a login user directly to a member/flat profile, so this member dashboard intentionally does not show personal flat or household details until that identity-linking workflow is implemented.
+Dashboard totals use society-scoped queries and independent aggregates to avoid multiplying financial totals across joined tables. The member's linked profile and active household memberships are available from the dedicated personal profile endpoint.
