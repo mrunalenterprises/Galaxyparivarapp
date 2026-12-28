@@ -210,7 +210,7 @@ class _GuardDutyPageState extends State<GuardDutyPage> {
     try {
       final s=await widget.api.get('/societies/'+widget.societyId+'/security/visitors/shifts/my');
       final h=await widget.api.get('/societies/'+widget.societyId+'/security/visitors/handovers/my');
-      if(mounted)setState(()=>{shifts=s is List?s:[],handovers=h is List?h:[],error=''});
+      if(mounted)setState(() { shifts=s is List?s:[]; handovers=h is List?h:[]; error=''; });
     } catch(e) {if(mounted)setState(()=>error=widget.api.error(e));}
     finally {if(mounted)setState(()=>loading=false);}
   }
