@@ -124,4 +124,27 @@ describe('MembersService profile updates', () => {
     expect(client.query).toHaveBeenCalledWith('ROLLBACK');
   });
 
+
+  it('returns only the authenticated linked member and active family memberships', async () => {
+    const query = jest.fn().mockResolvedValue({ rows: [{
+      memberId: 'member-1', fullName: 'Asha Member',
+      memberships: [{ flatNumber: 'A-101', relationship: 'owner' }],
+    }] });
+    const profileService = new MembersService({ query } as unknown as Pool);
+    const result = await profileService.getMyProfile('society-1', 'user-1');
+    expect(result.memberId).toBe('member-1');
+    expect(result.memberships).toHaveLength(1);
+    expect(query).toHaveBeenCalledWith(expect.stringContaining('m.linked_user_id = $2'), ['society-1', 'user-1']);
+  });
+
+  it('rejects account linking when no active same-phone account/member match exists', async () => {
+    client.query
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] });
+    await expect(service.linkLoginAccount('society-1', 'member-1', 'user-1', 'admin-1'))
+      .rejects.toBeInstanceOf(NotFoundException);
+    expect(client.query).toHaveBeenCalledWith('ROLLBACK');
+    expect(client.release).toHaveBeenCalled();
+  });
+
 });
