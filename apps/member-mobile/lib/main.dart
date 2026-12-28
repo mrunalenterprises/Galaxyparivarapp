@@ -403,25 +403,44 @@ class CommunityPage extends StatelessWidget {
   ]));
 }
 
-class NotificationsPage extends StatelessWidget {
+class NotificationsPage extends StatefulWidget {
   const NotificationsPage({super.key,required this.api,required this.societyId});
   final ApiClient api;final String societyId;
-  @override Widget build(BuildContext context)=>DataPage(title:'माझ्या Notifications',api:api,loader:()=>api.get('/societies/'+societyId+'/notifications'),builder:(d){
-    final rows=d is List?d:<dynamic>[];
-    if(rows.isEmpty)return const EmptyState(message:'नवीन Notifications नाहीत.');
-    return Column(children:rows.map((item){final n=Map<String,dynamic>.from(item as Map);final unread=n['readAt']==null;final id=n['id'].toString();
-      return Card(margin:const EdgeInsets.only(bottom:10),child:ListTile(
-        leading:Icon(unread?Icons.notifications_active_outlined:Icons.notifications_none,color:unread?Theme.of(context).colorScheme.primary:Colors.grey),
-        title:Text(n['title']?.toString()??'Notification',style:TextStyle(fontWeight:unread?FontWeight.bold:FontWeight.normal)),
-        subtitle:Text((n['message']??'').toString()+'\n'+(n['createdAt']??'').toString()),
-        isThreeLine:true,
-        trailing:unread?IconButton(tooltip:'वाचले',icon:const Icon(Icons.done),onPressed:()async{
-          try{await api.patch('/societies/'+societyId+'/notifications/'+id+'/read',{});if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Notification वाचले म्हणून नोंदवले.')));}
-          catch(e){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(api.error(e))));}
-        }):const Icon(Icons.check_circle,color:Colors.green),
-      ));
-    }).toList());
-  });
+  @override State<NotificationsPage> createState()=>_NotificationsPageState();
+}
+class _NotificationsPageState extends State<NotificationsPage> {
+  bool loading=true,busy=false;String error='';List<dynamic> rows=[];
+  @override void initState(){super.initState();load();}
+  Future<void> load() async {setState(()=>loading=true);try{final d=await widget.api.get('/societies/'+widget.societyId+'/notifications');if(mounted)setState(()=>rows=d is List?d:[]);}catch(e){if(mounted)setState(()=>error=widget.api.error(e));}finally{if(mounted)setState(()=>loading=false);}}
+  Future<void> markRead(String id) async {try{await widget.api.patch('/societies/'+widget.societyId+'/notifications/'+id+'/read',{});await load();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(widget.api.error(e))));}}
+  Future<void> decide(String visitorId,String status,String notificationId) async {
+    setState(()=>busy=true);
+    try{
+      await widget.api.post('/societies/'+widget.societyId+'/security/visitors/'+visitorId+'/owner-decision',{'status':status});
+      await widget.api.patch('/societies/'+widget.societyId+'/notifications/'+notificationId+'/read',{});
+      await load();
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(status=='approved'?'Visitor प्रवेश मंजूर केला.':'Visitor प्रवेश नाकारला.')));
+    }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(widget.api.error(e))));}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  @override Widget build(BuildContext context)=>RefreshIndicator(onRefresh:load,child:ListView(padding:const EdgeInsets.all(12),children:[
+    Row(children:[Expanded(child:Text('माझ्या Notifications',style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w800))),IconButton(onPressed:loading?null:load,icon:const Icon(Icons.refresh))]),
+    if(loading)const Padding(padding:EdgeInsets.all(30),child:Center(child:CircularProgressIndicator()))
+    else if(error.isNotEmpty)Text(error)
+    else if(rows.isEmpty)const EmptyState(message:'नवीन Notifications नाहीत.')
+    else ...rows.map((item){
+      final n=Map<String,dynamic>.from(item as Map);final unread=n['readAt']==null;final id=n['id'].toString();
+      final visitorApproval=n['type']=='visitor_approval'&&n['entityType']=='society_visitor'&&n['entityId']!=null&&unread;
+      return Card(margin:const EdgeInsets.only(bottom:10),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        ListTile(contentPadding:EdgeInsets.zero,leading:Icon(unread?Icons.notifications_active_outlined:Icons.notifications_none,color:unread?Theme.of(context).colorScheme.primary:Colors.grey),title:Text(n['title']?.toString()??'Notification',style:TextStyle(fontWeight:unread?FontWeight.bold:FontWeight.normal)),subtitle:Text((n['message']??'').toString()+'\\n'+(n['createdAt']??'').toString()),isThreeLine:true,trailing:unread?IconButton(tooltip:'वाचले',icon:const Icon(Icons.done),onPressed:()=>markRead(id)):const Icon(Icons.check_circle,color:Colors.green)),
+        if(visitorApproval)Row(children:[
+          Expanded(child:OutlinedButton.icon(onPressed:busy?null:()=>decide(n['entityId'].toString(),'denied',id),icon:const Icon(Icons.close),label:const Text('Deny'))),
+          const SizedBox(width:10),
+          Expanded(child:FilledButton.icon(onPressed:busy?null:()=>decide(n['entityId'].toString(),'approved',id),icon:const Icon(Icons.check),label:const Text('Approve'))),
+        ]),
+      ])));
+    }),
+  ]));
 }
 
 class OwnerVisitorApprovalsPage extends StatefulWidget {
