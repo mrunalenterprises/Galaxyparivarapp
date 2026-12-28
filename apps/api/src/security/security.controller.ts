@@ -62,6 +62,13 @@ export class SecurityController {
     res.send(photo.photoData);
   }
 
+  @Post(':visitorId/qr-check-in')
+  @RequirePermission('security.visitors.qr.scan')
+  qrCheckIn(@Param('societyId') societyId:string,@Param('visitorId') visitorId:string,@Req() req:AuthRequest,@Body() body:{token?:string}) {
+    if(typeof body?.token!=='string') throw new BadRequestException('QR token is required');
+    return this.security.checkInWithQr(societyId,visitorId,req.user.sub,body.token);
+  }
+
   @Post(':visitorId/check-in')
   @RequirePermission('security.visitors.manage')
   checkIn(@Param('societyId') societyId:string,@Param('visitorId') visitorId:string,@Req() req:AuthRequest) {
