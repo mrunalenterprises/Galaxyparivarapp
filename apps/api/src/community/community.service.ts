@@ -1,9 +1,10 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Pool } from 'pg';
 import { PG_POOL } from '../database/database.constants';
+import { PushNotificationService } from './push-notification.service';
 @Injectable()
 export class CommunityService {
- constructor(@Inject(PG_POOL) private readonly pool:Pool){}
+ constructor(@Inject(PG_POOL) private readonly pool:Pool, private readonly push:PushNotificationService){}
  async announcements(societyId:string){
   const r=await this.pool.query(`SELECT id,title,message,priority,status,published_at AS "publishedAt",created_at AS "createdAt" FROM society_announcements WHERE society_id=$1 AND status='published' ORDER BY CASE priority WHEN 'urgent' THEN 1 WHEN 'important' THEN 2 ELSE 3 END,created_at DESC`,[societyId]); return r.rows;
  }
@@ -14,7 +15,9 @@ export class CommunityService {
    const r=await client.query(`INSERT INTO society_announcements(society_id,title,message,priority,status,created_by_user_id,published_at) VALUES($1,$2,$3,$4,$5,$6,CASE WHEN $5='published' THEN NOW() END) RETURNING id,title,message,priority,status,published_at AS "publishedAt",created_at AS "createdAt"`,[societyId,dto.title.trim(),dto.message.trim(),dto.priority||'normal',status,actor]);
    if(status==='published') await client.query(`INSERT INTO user_notifications(society_id,user_id,title,message,notification_type,entity_type,entity_id) SELECT DISTINCT $1,ur.user_id,$2,$3,'announcement','announcement',$4 FROM user_roles ur WHERE ur.society_id=$1 ON CONFLICT DO NOTHING`,[societyId,dto.title.trim(),dto.message.trim(),r.rows[0].id]);
    await client.query(`INSERT INTO audit_logs(society_id,actor_user_id,action,entity_type,entity_id,details) VALUES($1,$2,'announcement.created','society_announcement',$3,$4::jsonb)`,[societyId,actor,r.rows[0].id,JSON.stringify({status,priority:dto.priority||'normal'})]);
-   await client.query('COMMIT');return r.rows[0];
+   await client.query('COMMIT');
+   if(status==='published') await this.push.sendToSociety(societyId,dto.title.trim(),dto.message.trim(),'announcement',r.rows[0].id);
+   return r.rows[0];
   }catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}
  }
  async submitFeedback(societyId:string,actor:string,dto:{category:string;subject:string;message:string}){
@@ -32,7 +35,9 @@ export class CommunityService {
   if(!r.rows[0])throw new NotFoundException('Feedback not found in this society');
   const owner=await this.pool.query(`SELECT submitted_by_user_id,subject FROM society_feedback WHERE id=$1`,[id]);
   await this.pool.query(`INSERT INTO user_notifications(society_id,user_id,title,message,notification_type,entity_type,entity_id) VALUES($1,$2,$3,$4,'feedback','society_feedback',$5)`,[societyId,owner.rows[0].submitted_by_user_id,'Feedback update: '+owner.rows[0].subject,dto.response?.trim()||'Your feedback status is now '+dto.status,id]);
-  await this.pool.query(`INSERT INTO audit_logs(society_id,actor_user_id,action,entity_type,entity_id,details) VALUES($1,$2,'feedback.updated','society_feedback',$3,$4::jsonb)`,[societyId,actor,id,JSON.stringify({status:dto.status})]);return r.rows[0];
+  await this.pool.query(`INSERT INTO audit_logs(society_id,actor_user_id,action,entity_type,entity_id,details) VALUES($1,$2,'feedback.updated','society_feedback',$3,$4::jsonb)`,[societyId,actor,id,JSON.stringify({status:dto.status})]);
+  await this.push.sendToUser(societyId,owner.rows[0].submitted_by_user_id,'तक्रार / सूचनेची स्थिती बदलली',dto.response?.trim()||'आपल्या feedback ची स्थिती '+dto.status+' झाली आहे.','society_feedback',id);
+  return r.rows[0];
  }
  async notifications(societyId:string,userId:string){
   const r=await this.pool.query(`SELECT id,title,message,notification_type AS "type",entity_type AS "entityType",entity_id AS "entityId",read_at AS "readAt",created_at AS "createdAt" FROM user_notifications WHERE society_id=$1 AND user_id=$2 ORDER BY created_at DESC LIMIT 100`,[societyId,userId]);return r.rows;
