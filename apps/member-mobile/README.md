@@ -43,3 +43,7 @@ Apply `database/migrations/011_security_visitors.sql` and then `database/migrati
 
 ### Gate photo evidence
 The guard registration flow can optionally capture visitor and vehicle photos. Check In and Check Out require a fresh camera capture, which is uploaded as entry/exit evidence before the status change. Photos are stored privately by the API (JPG/PNG/WebP, up to 5 MB); no SMS or WhatsApp is used.
+
+
+### Visitor QR Pass
+When a flat owner approves a visitor, the app displays a QR pass. The owner can show this QR at the gate. Gate staff use Scan Visitor QR; after a valid scan the app captures entry photo evidence and redeems the pass. Each pass expires after 24 hours and can be used once only. QR scanner and display require camera access on supported native Android/iOS builds.
