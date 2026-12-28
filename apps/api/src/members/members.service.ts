@@ -1,0 +1,139 @@
+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Pool } from 'pg';
+import { PG_POOL } from '../database/database.constants';
+import { CreateMemberDto } from './dto/create-member.dto';
+
+@Injectable()
+export class MembersService {
+  constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
+
+  async listMembers(societyId: string, search?: string) {
+    const result = await this.pool.query(
+      `SELECT m.id, m.full_name AS "fullName",
+              m.mobile_number AS "mobileNumber", m.email,
+              m.is_active AS "isActive", m.created_at AS "createdAt",
+              COALESCE(
+                json_agg(json_build_object(
+                  'membershipId', fm.id, 'flatId', f.id,
+                  'flatNumber', f.flat_number, 'wingCode', w.code,
+                  'wingName', w.name, 'relationship', fm.relationship,
+                  'familyRelation', fm.family_relation, 'status', fm.status
+                ) ORDER BY w.sort_order, f.flat_number)
+                FILTER (WHERE fm.id IS NOT NULL AND f.id IS NOT NULL), '[]'::json
+              ) AS memberships
+       FROM members m
+       LEFT JOIN flat_memberships fm ON fm.member_id = m.id
+       LEFT JOIN flats f ON f.id = fm.flat_id AND f.society_id = m.society_id
+       LEFT JOIN wings w ON w.id = f.wing_id AND w.society_id = m.society_id
+       WHERE m.society_id = $1
+         AND ($2::text IS NULL OR m.full_name ILIKE '%' || $2 || '%'
+              OR m.mobile_number ILIKE '%' || $2 || '%')
+       GROUP BY m.id
+       ORDER BY m.full_name ASC`,
+      [societyId, search?.trim() || null],
+    );
+    return result.rows;
+  }
+
+  async listPendingMemberships(societyId: string) {
+    const result = await this.pool.query(
+      `SELECT fm.id AS "membershipId", fm.relationship,
+              fm.family_relation AS "familyRelation", fm.created_at AS "requestedAt",
+              m.id AS "memberId", m.full_name AS "fullName",
+              m.mobile_number AS "mobileNumber", f.id AS "flatId",
+              f.flat_number AS "flatNumber", w.code AS "wingCode", w.name AS "wingName"
+       FROM flat_memberships fm
+       JOIN members m ON m.id = fm.member_id
+       JOIN flats f ON f.id = fm.flat_id
+       JOIN wings w ON w.id = f.wing_id
+       WHERE w.society_id = $1 AND fm.status = 'pending_approval'
+       ORDER BY fm.created_at ASC`,
+      [societyId],
+    );
+    return result.rows;
+  }
+
+  async createMember(societyId: string, actorUserId: string, dto: CreateMemberDto) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const flat = await client.query(
+        `SELECT f.id FROM flats f
+         JOIN wings w ON w.id = f.wing_id
+         WHERE f.id = $1 AND w.society_id = $2
+           AND f.is_active = TRUE AND w.is_active = TRUE`,
+        [dto.flatId, societyId],
+      );
+      if (!flat.rows[0]) throw new NotFoundException('Active flat not found in this society');
+
+      const inserted = await client.query(
+        `INSERT INTO members(society_id, full_name, mobile_number, email)
+         VALUES ($1, $2, $3, $4)
+         RETURNING id, full_name AS "fullName", mobile_number AS "mobileNumber",
+                   email, is_active AS "isActive", created_at AS "createdAt"`,
+        [societyId, dto.fullName.trim(), dto.mobileNumber, dto.email?.trim().toLowerCase() || null],
+      );
+      const member = inserted.rows[0];
+      const membership = await client.query(
+        `INSERT INTO flat_memberships(flat_id, member_id, relationship, family_relation)
+         VALUES ($1, $2, $3, $4)
+         RETURNING id, status, relationship`,
+        [dto.flatId, member.id, dto.relationship, dto.familyRelation?.trim() || null],
+      );
+      await client.query(
+        `INSERT INTO audit_logs(society_id, actor_user_id, action, entity_type, entity_id, details)
+         VALUES ($1, $2, 'member.created', 'member', $3, $4::jsonb)`,
+        [societyId, actorUserId, member.id, JSON.stringify({
+          mobileNumber: dto.mobileNumber, flatId: dto.flatId,
+          membershipId: membership.rows[0].id, status: membership.rows[0].status,
+        })],
+      );
+      await client.query('COMMIT');
+      return { ...member, membership: membership.rows[0] };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      if ((error as { code?: string }).code === '23505') {
+        throw new ConflictException('A member with this mobile number is already registered');
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async decideMembership(
+    societyId: string, membershipId: string, actorUserId: string,
+    status: 'active' | 'rejected',
+  ) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const updated = await client.query(
+        `UPDATE flat_memberships fm
+         SET status = $3, approved_by_user_id = $4, approved_at = NOW()
+         FROM flats f JOIN wings w ON w.id = f.wing_id
+         WHERE fm.id = $1 AND fm.flat_id = f.id
+           AND w.society_id = $2 AND fm.status = 'pending_approval'
+         RETURNING fm.id, fm.status, fm.relationship,
+                   fm.approved_at AS "approvedAt"`,
+        [membershipId, societyId, status, actorUserId],
+      );
+      if (!updated.rows[0]) {
+        throw new NotFoundException('Pending membership not found in this society');
+      }
+      await client.query(
+        `INSERT INTO audit_logs(society_id, actor_user_id, action, entity_type, entity_id, details)
+         VALUES ($1, $2, $3, 'flat_membership', $4, $5::jsonb)`,
+        [societyId, actorUserId, status === 'active' ? 'membership.approved' : 'membership.rejected',
+          membershipId, JSON.stringify({ status })],
+      );
+      await client.query('COMMIT');
+      return updated.rows[0];
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+}
