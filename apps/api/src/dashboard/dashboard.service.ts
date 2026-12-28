@@ -21,7 +21,7 @@ export class DashboardService {
         COUNT(*) FILTER (WHERE status='completed')::int AS "completedEvents"
         FROM society_events WHERE society_id=$1 AND status<>'cancelled'`, [societyId]),
       this.pool.query(`SELECT COUNT(*)::int AS "contributionCount",
-        COALESCE(SUM(c.amount_due),0)::numeric(14,2) AS "totalDue",
+        COALESCE(SUM(c.amount_due) FILTER (WHERE c.status <> 'waived'),0)::numeric(14,2) AS "totalDue",
         COALESCE(SUM(c.amount_due) FILTER (WHERE c.status='paid'),0)::numeric(14,2) AS "totalPaid",
         COALESCE(SUM(c.amount_due) FILTER (WHERE c.status='pending'),0)::numeric(14,2) AS "totalOutstanding",
         COUNT(*) FILTER (WHERE c.status='pending')::int AS "unpaidContributions",
