@@ -1,6 +1,7 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Pool } from 'pg';
 import { PG_POOL } from '../database/database.constants';
+import { PushNotificationService } from '../community/push-notification.service';
 
 interface SubmitPaymentInput {
   amount: number;
@@ -11,7 +12,7 @@ interface SubmitPaymentInput {
 
 @Injectable()
 export class PaymentsService {
-  constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
+  constructor(@Inject(PG_POOL) private readonly pool: Pool, private readonly push: PushNotificationService) {}
 
   async submit(societyId: string, contributionId: string, actorUserId: string, dto: SubmitPaymentInput) {
     if (dto.paymentMethod === 'upi' && !dto.transactionReference?.trim() && !dto.proofUrl) {
@@ -206,6 +207,7 @@ export class PaymentsService {
       await client.query('BEGIN');
       const payment = await client.query(
         `SELECT p.id, p.contribution_id AS "contributionId", p.amount, p.status,
+                p.submitted_by_user_id AS "submittedByUserId",
                 c.amount_due AS "amountDue", c.status AS "contributionStatus"
          FROM contribution_payments p
          JOIN event_flat_contributions c ON c.id = p.contribution_id
@@ -245,6 +247,10 @@ export class PaymentsService {
           paymentId, JSON.stringify({ contributionId: current.contributionId, reviewNote: dto.reviewNote || null })],
       );
       await client.query('COMMIT');
+      await this.push.sendToUser(societyId,current.submittedByUserId,
+        dto.status==='approved'?'Payment मंजूर झाले':'Payment नाकारले गेले',
+        dto.reviewNote?.trim() || (dto.status==='approved'?'आपले payment Treasurer ने मंजूर केले आहे.':'आपल्या payment बाबत Treasurer ने निर्णय दिला आहे.'),
+        'contribution_payment',paymentId);
       return updated.rows[0];
     } catch (error) {
       await client.query('ROLLBACK');
