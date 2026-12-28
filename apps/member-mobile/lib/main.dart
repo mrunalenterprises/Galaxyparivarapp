@@ -1,0 +1,196 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+const apiBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'http://10.0.2.2:3000/api/v1');
+
+void main() => runApp(const GalaxyParivarApp());
+
+class GalaxyParivarApp extends StatelessWidget {
+  const GalaxyParivarApp({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Galaxy Parivar', debugShowCheckedModeBanner: false,
+    theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF3157A4)), useMaterial3: true, scaffoldBackgroundColor: const Color(0xFFF5F7FB)),
+    home: const SessionGate(),
+  );
+}
+
+class ApiClient {
+  ApiClient(this.storage) {
+    dio = Dio(BaseOptions(baseUrl: apiBaseUrl, connectTimeout: const Duration(seconds: 15), receiveTimeout: const Duration(seconds: 20)));
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (o, h) async {
+      final token = await storage.read(key: 'accessToken');
+      if (token != null) o.headers['Authorization'] = 'Bearer ' + token;
+      h.next(o);
+    }));
+  }
+  final FlutterSecureStorage storage;
+  late final Dio dio;
+  Future<Map<String,dynamic>> login(String mobile, String password) async {
+    final r = await dio.post('/auth/login', data: {'mobileNumber': mobile.trim(), 'password': password});
+    final data = Map<String,dynamic>.from(r.data as Map);
+    final token = data['accessToken']?.toString();
+    if (token == null || token.isEmpty) throw const FormatException('Login response did not contain accessToken');
+    await storage.write(key: 'accessToken', value: token);
+    return Map<String,dynamic>.from(data['user'] as Map? ?? {});
+  }
+  Future<dynamic> get(String path) async => (await dio.get(path)).data;
+  Future<void> logout() => storage.delete(key: 'accessToken');
+  String error(Object e) {
+    if (e is DioException) {
+      final body = e.response?.data;
+      if (body is Map && body['message'] != null) {
+        final m = body['message']; return m is List ? m.join(', ') : m.toString();
+      }
+      if (e.type == DioExceptionType.connectionError || e.type == DioExceptionType.connectionTimeout) return 'API शी कनेक्शन होत नाही. Server आणि API URL तपासा.';
+      return 'Request पूर्ण झाली नाही (' + (e.response?.statusCode?.toString() ?? 'network') + ').';
+    }
+    return e.toString();
+  }
+}
+
+class SessionGate extends StatefulWidget {
+  const SessionGate({super.key});
+  @override State<SessionGate> createState() => _SessionGateState();
+}
+class _SessionGateState extends State<SessionGate> {
+  final storage = const FlutterSecureStorage();
+  late final ApiClient api;
+  String? token; bool checking = true;
+  @override void initState() { super.initState(); api = ApiClient(storage); restore(); }
+  Future<void> restore() async { final t = await storage.read(key:'accessToken'); if (!mounted) return; setState(() { token=t; checking=false; }); }
+  @override Widget build(BuildContext context) {
+    if (checking) return const Scaffold(body: Center(child:CircularProgressIndicator()));
+    return token == null || token!.isEmpty
+      ? LoginScreen(api:api,onLogin:() => setState(() => token='active'))
+      : MemberShell(api:api,onLogout:() async { await api.logout(); if (mounted) setState(() => token=null); });
+  }
+}
+
+class LoginScreen extends StatefulWidget {
+  const LoginScreen({super.key,required this.api,required this.onLogin});
+  final ApiClient api; final VoidCallback onLogin;
+  @override State<LoginScreen> createState()=>_LoginScreenState();
+}
+class _LoginScreenState extends State<LoginScreen> {
+  final mobile=TextEditingController(), password=TextEditingController(), society=TextEditingController();
+  bool busy=false, obscure=true; String? errorText;
+  @override void dispose(){mobile.dispose();password.dispose();society.dispose();super.dispose();}
+  Future<void> submit() async {
+    if(mobile.text.trim().isEmpty || password.text.isEmpty || society.text.trim().isEmpty){setState(()=>errorText='मोबाईल नंबर, पासवर्ड आणि Society ID भरा.');return;}
+    setState(()=>{busy=true,errorText=null});
+    try { await widget.api.login(mobile.text,password.text); await widget.api.storage.write(key:'societyId',value:society.text.trim()); widget.onLogin(); }
+    catch(e){setState(()=>errorText=widget.api.error(e));}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  @override Widget build(BuildContext context)=>Scaffold(body:SafeArea(child:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:440),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    const SizedBox(height:28),Container(height:76,width:76,decoration:BoxDecoration(color:const Color(0xFFE7EDFA),borderRadius:BorderRadius.circular(24)),child:const Icon(Icons.apartment_rounded,size:40,color:Color(0xFF3157A4))),
+    const SizedBox(height:24),Text('Galaxy Parivar',style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w800)),
+    const SizedBox(height:6),const Text('आपल्या सोसायटीशी जोडलेले रहा',style:TextStyle(color:Colors.black54)),const SizedBox(height:32),
+    TextField(controller:mobile,keyboardType:TextInputType.phone,decoration:const InputDecoration(labelText:'मोबाईल नंबर',prefixIcon:Icon(Icons.phone_outlined),border:OutlineInputBorder())),
+    const SizedBox(height:14),TextField(controller:password,obscureText:obscure,decoration:InputDecoration(labelText:'पासवर्ड',prefixIcon:const Icon(Icons.lock_outline),suffixIcon:IconButton(onPressed:()=>setState(()=>obscure=!obscure),icon:Icon(obscure?Icons.visibility_outlined:Icons.visibility_off_outlined)),border:const OutlineInputBorder())),
+    const SizedBox(height:14),TextField(controller:society,decoration:const InputDecoration(labelText:'Society ID',helperText:'सोसायटी Admin कडून मिळालेला ID',prefixIcon:Icon(Icons.domain_outlined),border:OutlineInputBorder())),
+    if(errorText!=null) ...[const SizedBox(height:12),Text(errorText!,style:const TextStyle(color:Colors.red))],
+    const SizedBox(height:22),FilledButton(onPressed:busy?null:submit,style:FilledButton.styleFrom(padding:const EdgeInsets.symmetric(vertical:16)),child:busy?const SizedBox(height:20,width:20,child:CircularProgressIndicator(strokeWidth:2)):const Text('Login')),
+    const SizedBox(height:18),const Text('सध्या मोबाईल नंबर + पासवर्ड Login उपलब्ध आहे. OTP साठी backend support पुढील टप्प्यात जोडला जाईल.',textAlign:TextAlign.center,style:TextStyle(fontSize:12,color:Colors.black54)),
+  ]))))));
+}
+
+class MemberShell extends StatefulWidget {
+  const MemberShell({super.key,required this.api,required this.onLogout});
+  final ApiClient api; final VoidCallback onLogout;
+  @override State<MemberShell> createState()=>_MemberShellState();
+}
+class _MemberShellState extends State<MemberShell>{
+  int index=0; late Future<String?> society=widget.api.storage.read(key:'societyId');
+  @override Widget build(BuildContext context)=>FutureBuilder<String?>(future:society,builder:(context,s){
+    if(s.connectionState!=ConnectionState.done)return const Scaffold(body:Center(child:CircularProgressIndicator()));
+    final id=s.data??''; if(id.isEmpty)return const Scaffold(body:Center(child:Text('Society ID उपलब्ध नाही. पुन्हा Login करा.')));
+    final pages=[DashboardPage(api:widget.api,societyId:id),NoticesPage(api:widget.api,societyId:id),ProfilePage(api:widget.api,societyId:id)];
+    return Scaffold(appBar:AppBar(title:const Text('Galaxy Parivar',style:TextStyle(fontWeight:FontWeight.w700)),actions:[IconButton(tooltip:'Logout',onPressed:widget.onLogout,icon:const Icon(Icons.logout))]),
+      body:IndexedStack(index:index,children:pages),
+      bottomNavigationBar:NavigationBar(selectedIndex:index,onDestinationSelected:(v)=>setState(()=>index=v),destinations:const[
+        NavigationDestination(icon:Icon(Icons.home_outlined),selectedIcon:Icon(Icons.home),label:'Home'),
+        NavigationDestination(icon:Icon(Icons.campaign_outlined),selectedIcon:Icon(Icons.campaign),label:'Notices'),
+        NavigationDestination(icon:Icon(Icons.person_outline),selectedIcon:Icon(Icons.person),label:'Profile'),
+      ]));
+  });
+}
+
+class DashboardPage extends StatelessWidget {
+  const DashboardPage({super.key,required this.api,required this.societyId});
+  final ApiClient api; final String societyId;
+  @override Widget build(BuildContext context)=>DataPage(title:'नमस्कार! 👋',api:api,loader:()=>api.get('/societies/'+societyId+'/dashboard/member'),builder:(d){
+    final m=Map<String,dynamic>.from(d as Map);
+    return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text('आपल्या सोसायटीचे अपडेट्स',style:Theme.of(context).textTheme.titleMedium),const SizedBox(height:16),
+      GridView.count(crossAxisCount:2,shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisSpacing:12,mainAxisSpacing:12,childAspectRatio:1.55,children:[
+        MetricCard(label:'नवीन Notifications',value:m['unreadNotifications']),MetricCard(label:'Published Notices',value:m['publishedNotices']),
+        MetricCard(label:'तक्रारी / सूचना',value:m['mySubmissions']),MetricCard(label:'प्रलंबित',value:m['openSubmissions']),
+      ]),
+      const SizedBox(height:18),const Card(child:ListTile(leading:Icon(Icons.event_available,color:Color(0xFF3157A4)),title:Text('कार्यक्रम आणि पूजा'),subtitle:Text('कार्यक्रम व योगदान अपडेट्स पुढील टप्प्यात.'))),
+    ]);
+  });
+}
+
+class NoticesPage extends StatelessWidget {
+  const NoticesPage({super.key,required this.api,required this.societyId});
+  final ApiClient api; final String societyId;
+  @override Widget build(BuildContext context)=>DataPage(title:'सूचना आणि Announcements',api:api,loader:()=>api.get('/societies/'+societyId+'/announcements'),builder:(d){
+    final rows=d is List?d:<dynamic>[]; if(rows.isEmpty)return const EmptyState(message:'सध्या कोणतीही सूचना उपलब्ध नाही.');
+    return Column(children:rows.map((item){final n=Map<String,dynamic>.from(item as Map);final p=n['priority']?.toString()??'normal';
+      return Card(margin:const EdgeInsets.only(bottom:12),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Row(children:[Expanded(child:Text(n['title']?.toString()??'सूचना',style:const TextStyle(fontWeight:FontWeight.w700,fontSize:16))),if(p!='normal')Chip(label:Text(p=='urgent'?'तातडीचे':'महत्त्वाचे'))]),
+        const SizedBox(height:8),Text(n['message']?.toString()??''),if(n['publishedAt']!=null) ...[const SizedBox(height:10),Text(n['publishedAt'].toString(),style:const TextStyle(fontSize:11,color:Colors.black45))],
+      ])));
+    }).toList());
+  });
+}
+
+class ProfilePage extends StatelessWidget {
+  const ProfilePage({super.key,required this.api,required this.societyId});
+  final ApiClient api; final String societyId;
+  @override Widget build(BuildContext context)=>DataPage(title:'माझे Profile',api:api,loader:()=>api.get('/societies/'+societyId+'/members/me/profile'),builder:(d){
+    final p=Map<String,dynamic>.from(d as Map);final memberships=(p['memberships'] as List? ?? []);
+    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Card(child:Padding(padding:const EdgeInsets.all(20),child:Column(children:[
+        const CircleAvatar(radius:34,child:Icon(Icons.person,size:36)),const SizedBox(height:12),
+        Text(p['fullName']?.toString()??'Member',style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold)),
+        Text(p['mobileNumber']?.toString()??'',style:const TextStyle(color:Colors.black54)),if(p['email']!=null)Text(p['email'].toString()),
+      ]))),
+      const SizedBox(height:16),Text('माझी घरे / Memberships',style:Theme.of(context).textTheme.titleMedium),const SizedBox(height:8),
+      if(memberships.isEmpty)const EmptyState(message:'या Login शी Member Profile जोडलेले नाही किंवा Active Membership उपलब्ध नाही.')
+      else ...memberships.map((item){final m=Map<String,dynamic>.from(item as Map);return Card(child:ListTile(leading:const Icon(Icons.home_work_outlined),title:Text('Flat '+(m['flatNumber']?.toString()??'-')),subtitle:Text((m['wingName']??m['wingCode']??'').toString()+' • '+(m['relationship']??'').toString())));}),
+    ]);
+  });
+}
+
+class DataPage extends StatefulWidget {
+  const DataPage({super.key,required this.title,required this.api,required this.loader,required this.builder});
+  final String title;final ApiClient api;final Future<dynamic> Function() loader;final Widget Function(dynamic) builder;
+  @override State<DataPage> createState()=>_DataPageState();
+}
+class _DataPageState extends State<DataPage>{
+  late Future<dynamic> request;
+  @override void initState(){super.initState();request=widget.loader();}
+  void reload()=>setState(()=>request=widget.loader());
+  @override Widget build(BuildContext context)=>RefreshIndicator(onRefresh:()async{reload();await request;},child:ListView(padding:const EdgeInsets.all(16),children:[
+    Text(widget.title,style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w800)),const SizedBox(height:16),
+    FutureBuilder<dynamic>(future:request,builder:(context,s){
+      if(s.connectionState!=ConnectionState.done)return const Padding(padding:EdgeInsets.all(40),child:Center(child:CircularProgressIndicator()));
+      if(s.hasError)return Column(children:[Text(widget.api.error(s.error!),textAlign:TextAlign.center),const SizedBox(height:12),OutlinedButton.icon(onPressed:reload,icon:const Icon(Icons.refresh),label:const Text('पुन्हा प्रयत्न करा'))]);
+      return widget.builder(s.data);
+    }),
+  ]));
+}
+class MetricCard extends StatelessWidget{
+  const MetricCard({super.key,required this.label,required this.value});final String label;final dynamic value;
+  @override Widget build(BuildContext context)=>Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.center,children:[
+    Text(value?.toString()??'0',style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w800,color:const Color(0xFF3157A4))),const SizedBox(height:4),Text(label,style:const TextStyle(fontSize:12,color:Colors.black54)),
+  ])));
+}
+class EmptyState extends StatelessWidget{
+  const EmptyState({super.key,required this.message});final String message;
+  @override Widget build(BuildContext context)=>Padding(padding:const EdgeInsets.symmetric(vertical:32),child:Center(child:Text(message,textAlign:TextAlign.center,style:const TextStyle(color:Colors.black54))));
+}
