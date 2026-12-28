@@ -14,6 +14,9 @@ export class PaymentsService {
   constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
 
   async submit(societyId: string, contributionId: string, actorUserId: string, dto: SubmitPaymentInput) {
+    if (dto.paymentMethod === 'upi' && !dto.transactionReference?.trim() && !dto.proofUrl) {
+      throw new ConflictException('UPI payment requires a transaction reference or proof URL');
+    }
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
