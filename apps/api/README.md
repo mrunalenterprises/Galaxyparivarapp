@@ -113,3 +113,13 @@ Dashboard totals use society-scoped queries and independent aggregates to avoid 
 - `GET /api/v1/societies/:societyId/my/contributions` — returns event-wise contribution obligations for active flats linked to the signed-in member account, including that user's latest payment status (`payments.submit`).
 
 The member mobile app uses this endpoint so members do not need Treasurer-level access to the full society ledger. Payment submission remains a manual declaration and requires Treasurer approval; approved receipt details are available to the submitting user through the existing receipt endpoint.
+
+
+## Push notifications (Firebase Cloud Messaging)
+
+- The API stores Android/iOS FCM device tokens in `user_push_devices` using migration `010_push_notification_devices.sql`.
+- Authenticated devices register with `POST /api/v1/societies/:societyId/push-devices` and body `{"token":"<FCM registration token>","platform":"android"}`.
+- Published announcements send a push to registered devices in the society; feedback status updates send a push to the submitting user. Existing in-app notifications remain the source of truth.
+- Configure `FIREBASE_SERVICE_ACCOUNT_JSON` with the Firebase service-account JSON as a secret environment variable to enable delivery. Never commit the real credential.
+- Without the credential, API and in-app notifications continue to work; push delivery stays disabled.
+- Firebase Cloud Messaging is the push transport. SMS and WhatsApp providers are intentionally not used. The Flutter client still needs Firebase app configuration and runtime token registration before device push delivery is end-to-end enabled.
