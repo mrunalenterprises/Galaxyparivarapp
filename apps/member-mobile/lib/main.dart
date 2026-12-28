@@ -364,13 +364,14 @@ Future<void> showReceipt(BuildContext context,ApiClient api,String societyId,Str
 class CommunityPage extends StatelessWidget {
   const CommunityPage({super.key,required this.api,required this.societyId});
   final ApiClient api; final String societyId;
-  @override Widget build(BuildContext context)=>DefaultTabController(length:4,child:Column(children:[
+  @override Widget build(BuildContext context)=>DefaultTabController(length:5,child:Column(children:[
     Material(color:Colors.white,child:TabBar(isScrollable:true,tabs:const[
-      Tab(text:'सूचना'),Tab(text:'Notifications'),Tab(text:'तक्रार / सूचना'),Tab(text:'Gallery'),
+      Tab(text:'सूचना'),Tab(text:'Notifications'),Tab(text:'Visitor Approval'),Tab(text:'तक्रार / सूचना'),Tab(text:'Gallery'),
     ])),
     Expanded(child:TabBarView(children:[
       NoticesPage(api:api,societyId:societyId),
       NotificationsPage(api:api,societyId:societyId),
+      OwnerVisitorApprovalsPage(api:api,societyId:societyId),
       FeedbackPage(api:api,societyId:societyId),
       const GalleryPlaceholder(),
     ])),
@@ -396,6 +397,55 @@ class NotificationsPage extends StatelessWidget {
       ));
     }).toList());
   });
+}
+
+class OwnerVisitorApprovalsPage extends StatefulWidget {
+  const OwnerVisitorApprovalsPage({super.key,required this.api,required this.societyId});
+  final ApiClient api; final String societyId;
+  @override State<OwnerVisitorApprovalsPage> createState()=>_OwnerVisitorApprovalsPageState();
+}
+class _OwnerVisitorApprovalsPageState extends State<OwnerVisitorApprovalsPage> {
+  bool loading=true,busy=false; String error=''; List<dynamic> visitors=[];
+  @override void initState(){super.initState();load();}
+  Future<void> load() async {
+    setState(()=>loading=true);
+    try{final d=await widget.api.get('/societies/'+widget.societyId+'/security/visitors/my/pending-approvals');if(mounted)setState(()=>visitors=d is List?d:[]);}
+    catch(e){if(mounted)setState(()=>error=widget.api.error(e));}
+    finally{if(mounted)setState(()=>loading=false);}
+  }
+  Future<void> decide(String id,String status) async {
+    setState(()=>busy=true);
+    try{
+      await widget.api.post('/societies/'+widget.societyId+'/security/visitors/'+id+'/owner-decision',{'status':status});
+      await load();
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(status=='approved'?'Visitor ला प्रवेश मंजूर केला.':'Visitor प्रवेश नाकारला.')));
+    }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(widget.api.error(e))));}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  @override Widget build(BuildContext context)=>RefreshIndicator(onRefresh:load,child:ListView(padding:const EdgeInsets.all(16),children:[
+    Text('Visitor Approval',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w800)),
+    const SizedBox(height:6),const Text('तुमच्या Flat वर आलेल्या Visitor ला प्रवेश देण्यापूर्वी येथे मंजुरी द्या.',style:TextStyle(color:Colors.black54)),
+    const SizedBox(height:14),
+    if(loading)const Padding(padding:EdgeInsets.all(30),child:Center(child:CircularProgressIndicator()))
+    else if(error.isNotEmpty)Column(children:[Text(error),TextButton.icon(onPressed:load,icon:const Icon(Icons.refresh),label:const Text('पुन्हा प्रयत्न करा'))])
+    else if(visitors.isEmpty)const EmptyState(message:'सध्या कोणतीही Visitor Approval Request नाही.')
+    else ...visitors.map((item){
+      final v=Map<String,dynamic>.from(item as Map);final id=v['id'].toString();
+      return Card(margin:const EdgeInsets.only(bottom:12),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Row(children:[const Icon(Icons.doorbell_outlined,color:Color(0xFF3157A4)),const SizedBox(width:8),Expanded(child:Text(v['visitorName']?.toString()??'Visitor',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17))),const Chip(label:Text('Approval'))]),
+        const SizedBox(height:6),Text('तुमचा Flat: '+(v['wingCode']?.toString()??'')+'-'+(v['flatNumber']?.toString()??'')),
+        Text('Visitor Type: '+(v['visitorType']?.toString()??'guest')),
+        if(v['mobileNumber']!=null)Text('मोबाईल: '+v['mobileNumber'].toString()),
+        Text('कारण: '+(v['purpose']?.toString()??'')),
+        Text('वेळ: '+(v['createdAt']?.toString()??''),style:const TextStyle(fontSize:11,color:Colors.black54)),
+        const SizedBox(height:12),Row(children:[
+          Expanded(child:OutlinedButton.icon(onPressed:busy?null:()=>decide(id,'denied'),icon:const Icon(Icons.close),label:const Text('Deny'))),
+          const SizedBox(width:10),
+          Expanded(child:FilledButton.icon(onPressed:busy?null:()=>decide(id,'approved'),icon:const Icon(Icons.check),label:const Text('Approve'))),
+        ]),
+      ])));
+    }),
+  ]));
 }
 
 class FeedbackPage extends StatelessWidget {
