@@ -37,11 +37,14 @@ export class AuthService {
       throw new UnauthorizedException('Invalid mobile number or password');
     }
 
+    // Read only this account's assigned roles. Permission checks remain
+    // society-scoped in PermissionGuard and never trust JWT role claims.
     const rolesResult = await this.pool.query<{ code: string }>(
-      `SELECT r.code
+      `SELECT DISTINCT r.code
        FROM user_roles ur
        JOIN roles r ON r.id = ur.role_id
-       WHERE ur.user_id = $1`,
+       WHERE ur.user_id = $1
+       ORDER BY r.code`,
       [user.id],
     );
 
@@ -51,6 +54,11 @@ export class AuthService {
       mobileNumber: user.mobile_number,
       roles,
     });
+
+    await this.pool.query(
+      'UPDATE users SET last_login_at = NOW(), updated_at = NOW() WHERE id = $1 AND is_active = TRUE',
+      [user.id],
+    );
 
     return {
       accessToken,
