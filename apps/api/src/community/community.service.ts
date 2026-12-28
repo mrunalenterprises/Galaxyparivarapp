@@ -42,6 +42,9 @@ export class CommunityService {
  async registerPushDevice(societyId:string,userId:string,dto:{token:string;platform:'android'|'ios'}){
   return this.push.register(societyId,userId,dto.token,dto.platform);
  }
+ async unregisterPushDevice(societyId:string,userId:string,token:string){
+  return this.push.unregister(societyId,userId,token);
+ }
  async notifications(societyId:string,userId:string){
   const r=await this.pool.query(`SELECT id,title,message,notification_type AS "type",entity_type AS "entityType",entity_id AS "entityId",read_at AS "readAt",created_at AS "createdAt" FROM user_notifications WHERE society_id=$1 AND user_id=$2 ORDER BY created_at DESC LIMIT 100`,[societyId,userId]);return r.rows;
  }
