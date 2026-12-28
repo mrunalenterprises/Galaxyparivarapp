@@ -163,10 +163,35 @@ class _GateVisitorPageState extends State<GateVisitorPage> {
   @override void initState(){super.initState();load();}
   Future<void> load() async {setState(()=>loading=true);try{final d=await widget.api.get('/societies/'+widget.societyId+'/security/visitors?status='+filter);if(mounted)setState(()=>rows=d is List?d:[]);}catch(e){if(mounted)setState(()=>error=widget.api.error(e));}finally{if(mounted)setState(()=>loading=false);}}
   Future<void> act(String id,String action) async {setState(()=>busy=true);try{await widget.api.post('/societies/'+widget.societyId+'/security/visitors/'+id+'/'+action,{});await load();}catch(e){setState(()=>error=widget.api.error(e));}finally{if(mounted)setState(()=>busy=false);}}
+  Future<void> registerVisitor() async {
+    final wingsData=await widget.api.get('/societies/'+widget.societyId+'/wings');
+    final wings=wingsData is List?wingsData:<dynamic>[];
+    if(!mounted)return;
+    if(wings.isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Society मध्ये Wing उपलब्ध नाही.')));return;}
+    String? wingId,flatId; List<dynamic> flats=[]; String type='guest';
+    final name=TextEditingController(),mobile=TextEditingController(),purpose=TextEditingController(),vehicle=TextEditingController();
+    await showDialog(context:context,builder:(dialogContext)=>StatefulBuilder(builder:(context,setDialog)=>AlertDialog(
+      title:const Text('नवीन Visitor Entry'),
+      content:SizedBox(width:420,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:name,decoration:const InputDecoration(labelText:'Visitor नाव')),
+        const SizedBox(height:10),TextField(controller:mobile,keyboardType:TextInputType.phone,decoration:const InputDecoration(labelText:'मोबाईल नंबर')),
+        const SizedBox(height:10),DropdownButtonFormField<String>(decoration:const InputDecoration(labelText:'Visitor Type'),value:type,items:const [DropdownMenuItem(value:'guest',child:Text('Guest')),DropdownMenuItem(value:'delivery',child:Text('Delivery')),DropdownMenuItem(value:'cab',child:Text('Cab')),DropdownMenuItem(value:'service',child:Text('Service')),DropdownMenuItem(value:'other',child:Text('Other'))],onChanged:(v)=>setDialog(()=>type=v??'guest')),
+        const SizedBox(height:10),DropdownButtonFormField<String>(decoration:const InputDecoration(labelText:'Wing'),value:wingId,items:wings.map((x){final w=Map<String,dynamic>.from(x as Map);return DropdownMenuItem(value:w['id'].toString(),child:Text(w['name']?.toString()??w['code'].toString()));}).toList(),onChanged:(v)async{setDialog((){wingId=v;flatId=null;flats=[];});if(v!=null){final d=await widget.api.get('/societies/'+widget.societyId+'/wings/'+v+'/flats');setDialog(()=>flats=d is List?d:[]);}}),
+        const SizedBox(height:10),DropdownButtonFormField<String>(decoration:const InputDecoration(labelText:'Flat'),value:flatId,items:flats.map((x){final f=Map<String,dynamic>.from(x as Map);return DropdownMenuItem(value:f['id'].toString(),child:Text(f['flatNumber'].toString()));}).toList(),onChanged:(v)=>setDialog(()=>flatId=v)),
+        const SizedBox(height:10),TextField(controller:purpose,decoration:const InputDecoration(labelText:'येण्याचे कारण')),
+        const SizedBox(height:10),TextField(controller:vehicle,decoration:const InputDecoration(labelText:'Vehicle Number (Optional)')),
+      ]))),
+      actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Cancel')),FilledButton(onPressed:flatId==null||name.text.trim().length<2||purpose.text.trim().length<2?null:()async{
+        try{await widget.api.post('/societies/'+widget.societyId+'/security/visitors',{'flatId':flatId,'visitorName':name.text.trim(),'mobileNumber':mobile.text.trim().isEmpty?null:mobile.text.trim(),'purpose':purpose.text.trim(),'visitorType':type,'vehicleNumber':vehicle.text.trim().isEmpty?null:vehicle.text.trim()});if(dialogContext.mounted)Navigator.pop(dialogContext);await load();if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Visitor नोंदवला. Flat Owner कडे Approval Alert पाठवला आहे.')));}catch(e){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(widget.api.error(e))));}
+      },child:const Text('Send Owner Approval'))],
+    )));
+    name.dispose();mobile.dispose();purpose.dispose();vehicle.dispose();
+  }
   @override Widget build(BuildContext context)=>Column(children:[
     Padding(padding:const EdgeInsets.all(12),child:Row(children:[
       Expanded(child:DropdownButtonFormField<String>(value:filter,decoration:const InputDecoration(labelText:'Visitor Status',border:OutlineInputBorder()),items:const [DropdownMenuItem(value:'pending',child:Text('Pending')),DropdownMenuItem(value:'approved',child:Text('Approved')),DropdownMenuItem(value:'checked_in',child:Text('Inside Society')),DropdownMenuItem(value:'checked_out',child:Text('Checked Out')),DropdownMenuItem(value:'denied',child:Text('Denied'))],onChanged:(v){if(v!=null)setState(()=>filter=v);load();})),
-      const SizedBox(width:10),IconButton(onPressed:loading?null:load,icon:const Icon(Icons.refresh),tooltip:'Refresh'),
+      const SizedBox(width:8),IconButton(onPressed:busy?null:registerVisitor,icon:const Icon(Icons.person_add_alt_1),tooltip:'Register Visitor'),
+      IconButton(onPressed:loading?null:load,icon:const Icon(Icons.refresh),tooltip:'Refresh'),
     ])),
     if(error.isNotEmpty)Padding(padding:const EdgeInsets.all(8),child:Text(error,style:const TextStyle(color:Colors.red))),
     Expanded(child:loading?const Center(child:CircularProgressIndicator()):rows.isEmpty?const EmptyState(message:'या स्थितीत Visitor उपलब्ध नाहीत.'):ListView.builder(padding:const EdgeInsets.all(12),itemCount:rows.length,itemBuilder:(context,i){
