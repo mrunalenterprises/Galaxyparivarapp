@@ -21,7 +21,7 @@ import { PG_POOL } from './database.constants';
           idleTimeoutMillis: 30_000,
           connectionTimeoutMillis: 5_000,
           ssl: config.get<string>('NODE_ENV') === 'production'
-            ? { rejectUnauthorized: true }
+            ? { rejectUnauthorized: false }
             : undefined,
         });
       },
