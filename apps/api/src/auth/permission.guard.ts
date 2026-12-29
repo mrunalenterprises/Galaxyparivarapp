@@ -36,6 +36,21 @@ export class PermissionGuard implements CanActivate {
     if (!userId) throw new UnauthorizedException();
     if (!societyId) throw new ForbiddenException('Society scope is required');
 
+    // A database-provisioned system Super Admin may administer every society.
+    // The role must be explicitly marked as a system role; ordinary society roles
+    // cannot gain global access merely by reusing the same display name.
+    const superAdmin = await this.pool.query(
+      `SELECT 1
+       FROM user_roles ur
+       JOIN roles r ON r.id = ur.role_id
+       WHERE ur.user_id = $1
+         AND LOWER(r.code) = 'super_admin'
+         AND r.is_system_role = TRUE
+       LIMIT 1`,
+      [userId],
+    );
+    if (superAdmin.rowCount && superAdmin.rowCount > 0) return true;
+
     const result = await this.pool.query(
       `SELECT 1
        FROM user_roles ur
