@@ -11,7 +11,8 @@
     "lint": "eslint \"src/**/*.ts\"",
     "test": "jest",
     "test:watch": "jest --watch",
-    "test:e2e": "jest --config ./test/jest-e2e.json"
+    "test:e2e": "jest --config ./test/jest-e2e.json",
+    "bootstrap:super-admin": "ts-node src/database/bootstrap-super-admin.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
