@@ -7,7 +7,7 @@ type Wing = { id: string; code: string; name: string; flatCount: number; isActiv
 type Flat = { id: string; flatNumber: string; floorNumber: number | null; isActive: boolean };
 
 export default function SocietySetupPage() {
-  const [societyId, setSocietyId] = useState(process.env.NEXT_PUBLIC_SOCIETY_ID ?? "");
+  const [societyId, setSocietyId] = useState(process.env.NEXT_PUBLIC_SOCIETY_ID || "30773d4f-d145-4cdc-886b-967c49d3d95f");
   const [apiUrl] = useState((process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, ""));
   const [wings, setWings] = useState<Wing[]>([]);
   const [selectedWing, setSelectedWing] = useState("");
