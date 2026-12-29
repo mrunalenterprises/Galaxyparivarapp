@@ -69,6 +69,51 @@ export default function SocietySetupPage() {
     finally { setBusy(false); }
   }
 
+  async function editWing(wing: Wing) {
+    const nextName = window.prompt("Wing नाव", wing.name);
+    if (nextName === null || !nextName.trim()) return;
+    const nextCode = window.prompt("Wing Code", wing.code);
+    if (nextCode === null || !nextCode.trim()) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      await request("/api/v1/societies/" + encodeURIComponent(societyId.trim()) + "/wings/" + encodeURIComponent(wing.id), { method: "PATCH", body: JSON.stringify({ code: nextCode.trim(), name: nextName.trim() }) });
+      await loadWings(); setMessage("Wing माहिती अपडेट झाली.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Wing अपडेट झाली नाही."); }
+    finally { setBusy(false); }
+  }
+  async function setWingActive(wing: Wing, isActive: boolean) {
+    if (!window.confirm(isActive ? "ही Wing पुन्हा Active करायची?" : "ही Wing Deactivate करायची?")) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      await request("/api/v1/societies/" + encodeURIComponent(societyId.trim()) + "/wings/" + encodeURIComponent(wing.id), { method: "PATCH", body: JSON.stringify({ isActive }) });
+      await loadWings(); setMessage(isActive ? "Wing Active झाली." : "Wing Deactivate झाली.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Wing स्थिती बदलता आली नाही."); }
+    finally { setBusy(false); }
+  }
+  async function editFlat(flat: Flat) {
+    const nextNumber = window.prompt("Flat Number", flat.flatNumber);
+    if (nextNumber === null || !nextNumber.trim()) return;
+    const nextFloor = window.prompt("मजला क्रमांक (रिकामे ठेवल्यास बदलणार नाही)", flat.floorNumber === null ? "" : String(flat.floorNumber));
+    if (nextFloor === null) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const body: { flatNumber: string; floorNumber?: number } = { flatNumber: nextNumber.trim() };
+      if (nextFloor.trim()) body.floorNumber = Number(nextFloor);
+      await request("/api/v1/societies/" + encodeURIComponent(societyId.trim()) + "/wings/" + encodeURIComponent(selectedWing) + "/flats/" + encodeURIComponent(flat.id), { method: "PATCH", body: JSON.stringify(body) });
+      await loadFlats(); await loadWings(); setMessage("Flat माहिती अपडेट झाली.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Flat अपडेट झाला नाही."); }
+    finally { setBusy(false); }
+  }
+  async function setFlatActive(flat: Flat, isActive: boolean) {
+    if (!window.confirm(isActive ? "हा Flat पुन्हा Active करायचा?" : "हा Flat Deactivate करायचा?")) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      await request("/api/v1/societies/" + encodeURIComponent(societyId.trim()) + "/wings/" + encodeURIComponent(selectedWing) + "/flats/" + encodeURIComponent(flat.id), { method: "PATCH", body: JSON.stringify({ isActive }) });
+      await loadFlats(); await loadWings(); setMessage(isActive ? "Flat Active झाला." : "Flat Deactivate झाला.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Flat स्थिती बदलता आली नाही."); }
+    finally { setBusy(false); }
+  }
+
   return <main className="content" style={{ maxWidth: 1100 }}>
     <div className="heading-row"><div><div className="eyebrow">SUPER ADMIN</div><h1>सोसायटी सेटअप</h1><div className="subtitle">Wing आणि Flat नोंदणी व व्यवस्थापन</div></div><Link className="primary-btn" href="/">Dashboard</Link></div>
     {!apiUrl && <p role="alert" className="setup-alert">API जोडलेली नाही. Vercel मध्ये NEXT_PUBLIC_API_URL सेट करा.</p>}
@@ -84,9 +129,9 @@ export default function SocietySetupPage() {
       <section className="panel"><h2 className="panel-title">नवीन Flat नोंदणी</h2><form onSubmit={addFlat} className="setup-form vertical"><label>Wing निवडा<select className="login-input" value={selectedWing} onChange={e => setSelectedWing(e.target.value)} required><option value="">Wing निवडा</option>{wings.map(w => <option key={w.id} value={w.id}>{w.code} - {w.name}</option>)}</select></label><label>Flat Number<input className="login-input" value={flatNumber} onChange={e => setFlatNumber(e.target.value)} placeholder="101" required/></label><label>मजला क्रमांक<input className="login-input" type="number" value={floorNumber} onChange={e => setFloorNumber(e.target.value)} placeholder="1"/></label><button className="primary-btn" disabled={busy || !selectedWing || !apiUrl}>Flat जोडा</button></form></section>
     </div>
     <section className="panel" style={{ marginTop: 18 }}><div className="panel-head"><h2 className="panel-title">नोंदणीकृत Wings</h2><span className="panel-caption">{wings.length} Wings</span></div>
-      {wings.length === 0 ? <p className="subtitle">माहिती लोड करा किंवा पहिली Wing जोडा.</p> : <div className="setup-list">{wings.map(w => <button key={w.id} type="button" className={"setup-list-item " + (selectedWing === w.id ? "selected" : "")} onClick={() => setSelectedWing(w.id)}><strong>{w.code} · {w.name}</strong><span>{w.flatCount} Flats</span></button>)}</div>}
+      {wings.length === 0 ? <p className="subtitle">माहिती लोड करा किंवा पहिली Wing जोडा.</p> : <div className="setup-list">{wings.map(w => <button key={w.id} type="button" className={"setup-list-item " + (selectedWing === w.id ? "selected" : "")} onClick={() => setSelectedWing(w.id)}><strong>{w.code} · {w.name} {w.isActive ? "" : "(Inactive)"}</strong><span>{w.flatCount} Flats</span><span className="setup-actions"><span role="button" tabIndex={0} onClick={e => { e.stopPropagation(); editWing(w); }}>Edit</span><span role="button" tabIndex={0} onClick={e => { e.stopPropagation(); setWingActive(w, !w.isActive); }}>{w.isActive ? "Deactivate" : "Activate"}</span></span></button>)}</div>}
       <div className="panel-head" style={{ marginTop: 24 }}><h2 className="panel-title">Flats</h2><span className="panel-caption">{flats.length} Flats</span></div>
-      {flats.map(f => <div className="setup-flat" key={f.id}><strong>{f.flatNumber}</strong><span>मजला: {f.floorNumber ?? "—"}</span><span>{f.isActive ? "Active" : "Inactive"}</span></div>)}
+      {flats.map(f => <div className="setup-flat" key={f.id}><strong>{f.flatNumber}</strong><span>मजला: {f.floorNumber ?? "—"}</span><span>{f.isActive ? "Active" : "Inactive"}</span><button type="button" disabled={busy} onClick={() => editFlat(f)}>Edit</button><button type="button" disabled={busy} onClick={() => setFlatActive(f, !f.isActive)}>{f.isActive ? "Deactivate" : "Activate"}</button></div>)}
     </section>
   </main>;
 }
