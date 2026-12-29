@@ -24,6 +24,7 @@ export default function ManagePage() {
   const [fullName, setFullName] = useState("");
   const [mobileNumber, setMobileNumber] = useState("");
   const [flatId, setFlatId] = useState("");
+  const [flatOptions, setFlatOptions] = useState<{ id: string; label: string }[]>([]);
   const [relationship, setRelationship] = useState("owner");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -61,11 +62,28 @@ export default function ManagePage() {
     } catch (e) { setError(e instanceof Error ? e.message : "माहिती लोड झाली नाही."); setRows([]); }
     finally { setBusy(false); }
   }
+  async function loadFlatOptions() {
+    const base = "/api/v1/societies/" + encodeURIComponent(societyId.trim());
+    const wings = await request(base + "/wings");
+    const wingRows = Array.isArray(wings) ? wings as { id: string; code: string }[] : [];
+    const results = await Promise.all(wingRows.map(async wing => {
+      const flats = await request(base + "/wings/" + encodeURIComponent(wing.id) + "/flats");
+      return (Array.isArray(flats) ? flats : []).map((flat: { id: string; flatNumber: string; isActive?: boolean }) => ({
+        id: flat.id, label: wing.code + "-" + flat.flatNumber, active: flat.isActive !== false,
+      }));
+    }));
+    const options = results.flat().filter((flat: { active: boolean }) => flat.active);
+    setFlatOptions(options);
+    if (!options.some((flat: { id: string }) => flat.id === flatId)) setFlatId("");
+  }
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("tab") as Tab | null;
     const initialTab = requested && tabs.some(item => item.id === requested) ? requested : "members";
     setTab(initialTab);
-    if (process.env.NEXT_PUBLIC_SOCIETY_ID && apiUrl && token()) void load(initialTab);
+    if (process.env.NEXT_PUBLIC_SOCIETY_ID && apiUrl && token()) {
+      void load(initialTab);
+      void loadFlatOptions().catch(e => setError(e instanceof Error ? e.message : "Flat यादी लोड झाली नाही."));
+    }
   }, []);
 
   async function submit(event: FormEvent) {
@@ -126,7 +144,8 @@ export default function ManagePage() {
         {tab === "members" && <>
           <label>पूर्ण नाव<input className="login-input" value={fullName} onChange={e => setFullName(e.target.value)} required minLength={2}/></label>
           <label>मोबाईल नंबर<input className="login-input" inputMode="numeric" value={mobileNumber} onChange={e => setMobileNumber(e.target.value)} required pattern="[6-9][0-9]{9}" placeholder="10 अंकी नंबर"/></label>
-          <label>Flat ID<input className="login-input" value={flatId} onChange={e => setFlatId(e.target.value)} required placeholder="नोंदणीकृत Flat UUID"/></label>
+          <label>Flat निवडा<select className="login-input" value={flatId} onChange={e => setFlatId(e.target.value)} required><option value="">Flat निवडा</option>{flatOptions.map(flat => <option key={flat.id} value={flat.id}>{flat.label}</option>)}</select></label>
+          {flatOptions.length === 0 && <p className="login-help">आधी Society Setup मध्ये Wing आणि Flat नोंदणी करा. Flat उपलब्ध झाल्यावर येथे दिसेल.</p>}
           <label>नाते<select className="login-input" value={relationship} onChange={e => setRelationship(e.target.value)}><option value="owner">मालक</option><option value="tenant">भाडेकरू</option><option value="family">कुटुंब सदस्य</option></select></label>
         </>}
         {tab === "events" && <>
