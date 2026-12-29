@@ -1,5 +1,6 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Pool } from 'pg';
+import * as bcrypt from 'bcryptjs';
 import { PG_POOL } from '../database/database.constants';
 import { CreateMemberDto } from './dto/create-member.dto';
 
@@ -74,6 +75,49 @@ export class MembersService {
         [societyId, dto.fullName.trim(), dto.mobileNumber, dto.email?.trim().toLowerCase() || null],
       );
       const member = inserted.rows[0];
+
+      // Every member created by the administration gets a matching login account.
+      // The initial password is the member's own mobile number; only its bcrypt
+      // hash is stored. Existing mobile accounts are never overwritten.
+      const initialPasswordHash = await bcrypt.hash(dto.mobileNumber, 12);
+      const loginAccount = await client.query(
+        `INSERT INTO users(member_id, mobile_number, password_hash, full_name, preferred_language)
+         VALUES ($1, $2, $3, $4, 'mr')
+         RETURNING id, mobile_number AS "mobileNumber"`,
+        [member.id, dto.mobileNumber, initialPasswordHash, dto.fullName.trim()],
+      );
+      const userId = loginAccount.rows[0].id;
+
+      await client.query(
+        `UPDATE members SET linked_user_id = $2, updated_at = NOW() WHERE id = $1`,
+        [member.id, userId],
+      );
+
+      const memberRole = await client.query(
+        `INSERT INTO roles(society_id, code, name, is_system_role)
+         VALUES ($1, 'member', 'Society Member', FALSE)
+         ON CONFLICT (society_id, code)
+         DO UPDATE SET name = EXCLUDED.name
+         RETURNING id`,
+        [societyId],
+      );
+      const profilePermission = await client.query(
+        `INSERT INTO permissions(code, description)
+         VALUES ('members.profile.read', 'Read own linked member and household profile')
+         ON CONFLICT (code) DO UPDATE SET description = EXCLUDED.description
+         RETURNING id`,
+      );
+      await client.query(
+        `INSERT INTO role_permissions(role_id, permission_id)
+         VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+        [memberRole.rows[0].id, profilePermission.rows[0].id],
+      );
+      await client.query(
+        `INSERT INTO user_roles(user_id, role_id, society_id)
+         VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+        [userId, memberRole.rows[0].id, societyId],
+      );
+
       const membership = await client.query(
         `INSERT INTO flat_memberships(flat_id, member_id, relationship, family_relation)
          VALUES ($1, $2, $3, $4)
@@ -89,7 +133,7 @@ export class MembersService {
         })],
       );
       await client.query('COMMIT');
-      return { ...member, membership: membership.rows[0] };
+      return { ...member, membership: membership.rows[0], loginAccount: { created: true, mobileNumber: dto.mobileNumber, initialPasswordIsMobileNumber: true } };
     } catch (error) {
       await client.query('ROLLBACK');
       if ((error as { code?: string }).code === '23505') {
