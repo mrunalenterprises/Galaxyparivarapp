@@ -63,8 +63,8 @@ export default function SocietySetupPage() {
   async function addFlat(e: FormEvent) {
     e.preventDefault(); setError(""); setMessage(""); setBusy(true);
     try {
-      await request("/api/v1/societies/" + encodeURIComponent(societyId.trim()) + "/wings/" + encodeURIComponent(selectedWing) + "/flats", { method: "POST", body: JSON.stringify({ flatNumber, ...(floorNumber === "" ? {} : { floorNumber: Number(floorNumber) }) }) });
-      setFlatNumber(""); setFloorNumber(""); await loadFlats(); await loadWings(); setMessage("Flat यशस्वीरीत्या नोंदवला.");
+      const created = await request("/api/v1/societies/" + encodeURIComponent(societyId.trim()) + "/wings/" + encodeURIComponent(selectedWing) + "/flats", { method: "POST", body: JSON.stringify({ flatNumber, ...(floorNumber === "" ? {} : { floorNumber: Number(floorNumber) }) }) });
+      setFlatNumber(""); setFloorNumber(""); await loadFlats(); await loadWings(); setMessage("Flat यशस्वीरीत्या नोंदवला. Unique Flat ID: " + created.id);
     } catch (e) { setError(e instanceof Error ? e.message : "Flat नोंदवता आला नाही."); }
     finally { setBusy(false); }
   }
@@ -131,7 +131,7 @@ export default function SocietySetupPage() {
     <section className="panel" style={{ marginTop: 18 }}><div className="panel-head"><h2 className="panel-title">नोंदणीकृत Wings</h2><span className="panel-caption">{wings.length} Wings</span></div>
       {wings.length === 0 ? <p className="subtitle">माहिती लोड करा किंवा पहिली Wing जोडा.</p> : <div className="setup-list">{wings.map(w => <div key={w.id} className={"setup-list-item " + (selectedWing === w.id ? "selected" : "")} onClick={() => setSelectedWing(w.id)}><strong>{w.code} · {w.name} {w.isActive ? "" : "(Inactive)"}</strong><span>{w.flatCount} Flats</span><span className="setup-actions"><button type="button" disabled={busy} onClick={e => { e.stopPropagation(); editWing(w); }}>Edit</button><button type="button" disabled={busy} onClick={e => { e.stopPropagation(); setWingActive(w, !w.isActive); }}>{w.isActive ? "Deactivate" : "Activate"}</button></span></div>)}</div>}
       <div className="panel-head" style={{ marginTop: 24 }}><h2 className="panel-title">Flats</h2><span className="panel-caption">{flats.length} Flats</span></div>
-      {flats.map(f => <div className="setup-flat" key={f.id}><strong>{f.flatNumber}</strong><span>मजला: {f.floorNumber ?? "—"}</span><span>{f.isActive ? "Active" : "Inactive"}</span><button type="button" disabled={busy} onClick={() => editFlat(f)}>Edit</button><button type="button" disabled={busy} onClick={() => setFlatActive(f, !f.isActive)}>{f.isActive ? "Deactivate" : "Activate"}</button></div>)}
+      {flats.map(f => <div className="setup-flat" key={f.id}><strong>{f.flatNumber}</strong><span>Unique ID: {f.id}</span><span>मजला: {f.floorNumber ?? "—"}</span><span>{f.isActive ? "Active" : "Inactive"}</span><button type="button" disabled={busy} onClick={() => editFlat(f)}>Edit</button><button type="button" disabled={busy} onClick={() => setFlatActive(f, !f.isActive)}>{f.isActive ? "Deactivate" : "Activate"}</button></div>)}
     </section>
   </main>;
 }
