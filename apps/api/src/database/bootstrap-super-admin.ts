@@ -15,7 +15,7 @@ async function bootstrap(): Promise<void> {
   const fullName = required('SUPER_ADMIN_NAME');
   const societyName = process.env.SOCIETY_NAME?.trim() || 'Galaxy Parivar';
 
-  if (!/^\\+?[0-9]{10,15}$/.test(mobile)) throw new Error('SUPER_ADMIN_MOBILE must be a valid 10–15 digit mobile number');
+  if (!/^\+?[0-9]{10,15}$/.test(mobile)) throw new Error('SUPER_ADMIN_MOBILE must be a valid 10–15 digit mobile number');
   if (password.length < 12) throw new Error('SUPER_ADMIN_PASSWORD must be at least 12 characters');
 
   const pool = new Pool({ connectionString: databaseUrl, ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: true } : undefined });
