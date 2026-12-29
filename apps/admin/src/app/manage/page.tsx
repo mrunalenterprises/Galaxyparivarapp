@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 
 type Tab = "members" | "events" | "payments" | "visitors" | "announcements";
@@ -14,6 +15,7 @@ const tabs: { id: Tab; label: string }[] = [
 ];
 
 export default function ManagePage() {
+  const searchParams = useSearchParams();
   const apiUrl = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
   const [societyId, setSocietyId] = useState(process.env.NEXT_PUBLIC_SOCIETY_ID ?? "");
   const [tab, setTab] = useState<Tab>("members");
@@ -62,8 +64,11 @@ export default function ManagePage() {
     finally { setBusy(false); }
   }
   useEffect(() => {
-    if (process.env.NEXT_PUBLIC_SOCIETY_ID && apiUrl && token()) void load("members");
-  }, []);
+    const requested = searchParams.get("tab") as Tab | null;
+    const initialTab = requested && tabs.some(item => item.id === requested) ? requested : "members";
+    setTab(initialTab);
+    if (process.env.NEXT_PUBLIC_SOCIETY_ID && apiUrl && token()) void load(initialTab);
+  }, [searchParams]);
 
   async function submit(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError(""); setMessage("");
